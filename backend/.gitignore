@@ -1,0 +1,52 @@
+# Dependencies
+
+node_modules/
+
+# Environment variables
+
+.env
+
+# Logs
+
+logs/
+*.log
+npm-debug.log*
+
+# Runtime data
+
+pids/
+*.pid
+*.pid.lock
+
+# Coverage
+
+coverage/
+
+# Build output
+
+dist/
+build/
+
+# OS files
+
+.DS_Store
+Thumbs.db
+
+# Editor folders
+
+.vscode/
+.idea/
+
+# Temporary files
+
+tmp/
+temp/
+
+# Uploads (if any)
+
+uploads/
+
+# Local database files
+
+*.sqlite
+*.db
