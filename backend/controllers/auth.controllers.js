@@ -32,8 +32,8 @@ export const signUp = async (req, res) => {
     const token = await genToken(user._id);
     res.cookie("token", token, {
       httpOnly: true, //Prevent JavaScript to access cookie
-      secure: false, //process.env.NODE_ENV === 'production', //User secure cookies in production
-      sameSite: "strict", //process.env.NODE_ENV === 'production' ? 'none' : 'strict',//CSRF protection
+      secure: true, //process.env.NODE_ENV === 'production', //User secure cookies in production
+      sameSite: "none", //process.env.NODE_ENV === 'production' ? 'none' : 'strict',//CSRF protection
       maxAge: 7 * 24 * 60 * 60 * 1000, //Cookie expiration time
     });
 
@@ -61,8 +61,8 @@ export const signIn = async (req, res) => {
     const token = await genToken(user._id);
     res.cookie("token", token, {
       httpOnly: true, //Prevent JavaScript to access cookie
-      secure: false, //process.env.NODE_ENV === 'production', //User secure cookies in production
-      sameSite: "strict", //process.env.NODE_ENV === 'production' ? 'none' : 'strict',//CSRF protection
+      secure: true, //process.env.NODE_ENV === 'production', //User secure cookies in production
+      sameSite: "none", //process.env.NODE_ENV === 'production' ? 'none' : 'strict',//CSRF protection
       maxAge: 7 * 24 * 60 * 60 * 1000, //Cookie expiration time
     });
 
@@ -166,8 +166,8 @@ export const googleAuth=async (req,res) =>{
     const token = await genToken(user._id);
     res.cookie("token", token, {
       httpOnly: true,
-      secure: false,
-      sameSite: "strict",
+      secure: true, //process.env.NODE_ENV === 'production',
+      sameSite: "none", //process.env.NODE_ENV === 'production' ? 'none' : 'strict',
       maxAge: 7 * 24 * 60 * 60 * 1000,
     });
     return res.status(201).json(user);
