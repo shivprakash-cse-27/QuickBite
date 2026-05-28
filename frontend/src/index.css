@@ -1,4 +1,5 @@
 @import "tailwindcss";
+
 /* Hide scrollbar in Firefox */
 * {
     scrollbar-width: none;      /* Firefox */
@@ -8,4 +9,411 @@
 /* Hide scrollbar in Chrome, Safari, Opera */
 *::-webkit-scrollbar {
     display: none;
+}
+
+/* =========================================================
+   🎨 GLOBAL THEME SYSTEM — CSS VARIABLES
+   ========================================================= */
+:root {
+  --color-background: #fafafa;
+  --color-surface: #ffffff;
+  --color-surface-alt: #f3f4f6;
+  --color-text-primary: #111827;
+  --color-text-secondary: #374151;
+  --color-text-muted: #6b7280;
+  --color-border: #e5e7eb;
+  --color-border-soft: #f1f5f9;
+  --color-primary: #f97316; /* Orange 500 */
+  --color-primary-light: #ffedd5; /* Orange 100 */
+  --color-glass-bg: rgba(255, 255, 255, 0.8);
+  --shadow-lg: 0 10px 15px -3px rgba(0, 0, 0, 0.05), 0 4px 6px -2px rgba(0, 0, 0, 0.02);
+}
+
+[data-theme="dark"] {
+  --color-background: #0b0f19;
+  --color-surface: #111827;
+  --color-surface-alt: #1f2937;
+  --color-text-primary: #f9fafb;
+  --color-text-secondary: #d1d5db;
+  --color-text-muted: #9ca3af;
+  --color-border: #374151;
+  --color-border-soft: #1f2937;
+  --color-primary: #f97316;
+  --color-primary-light: rgba(249, 115, 22, 0.2);
+  --color-glass-bg: rgba(17, 24, 39, 0.8);
+  --shadow-lg: 0 10px 15px -3px rgba(0, 0, 0, 0.5), 0 4px 6px -2px rgba(0, 0, 0, 0.3);
+}
+
+[data-theme="neumorphism"] {
+  --color-background: #e0e0e0;
+  --color-surface: #e0e0e0;
+  --color-surface-alt: #e0e0e0;
+  --color-text-primary: #374151;
+  --color-text-secondary: #4b5563;
+  --color-text-muted: #6b7280;
+  --color-border: rgba(0, 0, 0, 0.05);
+  --color-border-soft: rgba(255, 255, 255, 0.4);
+  --color-primary: #f97316;
+  --color-primary-light: #d6d6d6;
+  --color-glass-bg: rgba(224, 224, 224, 0.8);
+  --shadow-lg: 6px 6px 12px #bebebe, -6px -6px 12px #ffffff;
+}
+
+[data-theme="glassmorphism-dark"] {
+  --color-background: #080810;
+  --color-surface: rgba(20, 20, 35, 0.4);
+  --color-surface-alt: rgba(20, 20, 35, 0.6);
+  --color-text-primary: #ffffff;
+  --color-text-secondary: #d1d5db;
+  --color-text-muted: #9ca3af;
+  --color-border: rgba(255, 255, 255, 0.1);
+  --color-border-soft: rgba(255, 255, 255, 0.05);
+  --color-primary: #f97316;
+  --color-primary-light: rgba(249, 115, 22, 0.2);
+  --color-glass-bg: rgba(8, 8, 16, 0.7);
+  --shadow-lg: 0 8px 32px 0 rgba(0, 0, 0, 0.5);
+}
+
+/* Apply global theme background and text */
+body {
+  background-color: var(--color-background) !important;
+  color: var(--color-text-primary) !important;
+  transition: background-color 0.3s ease, color 0.3s ease;
+}
+
+/* Support theme inside components */
+.bg-white, .bg-white\/90, .bg-white\/80 {
+  background-color: var(--color-surface) !important;
+  transition: background-color 0.3s ease, border-color 0.3s ease, box-shadow 0.3s ease;
+}
+
+/* Target page wrapper elements globally to enforce theme background */
+div.min-h-screen,
+div.w-screen.min-h-screen,
+div.w-\[100vw\].min-h-\[100vh\],
+div\[style*="background-color"\] {
+  background-color: var(--color-background) !important;
+  transition: background-color 0.3s ease;
+}
+
+/* Override all light orange/white gradients globally to theme backgrounds */
+.bg-gradient-to-br.from-orange-50.to-white,
+.bg-gradient-to-br.from-orange-50.relative.to-white,
+.from-orange-50 {
+  background-image: none !important;
+  background-color: var(--color-background) !important;
+  transition: background-color 0.3s ease;
+}
+
+/* Map custom page background colors globally */
+.bg-\[\#fff9f6\], 
+.bg-\[\#FFF9F6\], 
+.bg-\[\#fff7f2\],
+.bg-\[\#fff9f6 \] {
+  background-color: var(--color-background) !important;
+  transition: background-color 0.3s ease;
+}
+
+/* Map custom card/details background colors globally */
+.bg-\[\#fffaf7\] {
+  background-color: var(--color-surface) !important;
+  transition: background-color 0.3s ease;
+}
+
+/* Map standard tailwind gray backgrounds globally */
+.bg-gray-50,
+.bg-gray-100,
+.bg-gray-200,
+.bg-slate-50,
+.bg-slate-100,
+.bg-slate-200,
+.bg-zinc-50,
+.bg-zinc-100 {
+  background-color: var(--color-background) !important;
+  transition: background-color 0.3s ease;
+}
+
+.text-gray-600, .text-gray-800, .text-gray-900, .text-black {
+  color: var(--color-text-primary) !important;
+  transition: color 0.3s ease;
+}
+
+.border-gray-200, .border {
+  border-color: var(--color-border) !important;
+  transition: border-color 0.3s ease;
+}
+
+/* =========================================================
+   🌑 DARK THEME OVERRIDES
+   ========================================================= */
+[data-theme="dark"] .bg-white, 
+[data-theme="dark"] .bg-white\/90,
+[data-theme="dark"] .bg-white\/80 {
+  background-color: var(--color-surface) !important;
+}
+[data-theme="dark"] .bg-gray-50,
+[data-theme="dark"] .bg-gray-100,
+[data-theme="dark"] .bg-gray-200,
+[data-theme="dark"] .bg-slate-50,
+[data-theme="dark"] .bg-slate-100,
+[data-theme="dark"] .bg-slate-200,
+[data-theme="dark"] .bg-zinc-50,
+[data-theme="dark"] .bg-zinc-100 {
+  background-color: var(--color-background) !important;
+}
+[data-theme="dark"] .text-gray-900,
+[data-theme="dark"] .text-gray-800,
+[data-theme="dark"] .text-slate-900,
+[data-theme="dark"] .text-slate-800,
+[data-theme="dark"] .text-zinc-900,
+[data-theme="dark"] .text-black {
+  color: var(--color-text-primary) !important;
+}
+[data-theme="dark"] .text-gray-700,
+[data-theme="dark"] .text-gray-600,
+[data-theme="dark"] .text-slate-700,
+[data-theme="dark"] .text-slate-600 {
+  color: var(--color-text-secondary) !important;
+}
+[data-theme="dark"] .text-gray-500,
+[data-theme="dark"] .text-gray-400,
+[data-theme="dark"] .text-slate-500,
+[data-theme="dark"] .text-slate-400 {
+  color: var(--color-text-muted) !important;
+}
+[data-theme="dark"] .border-gray-100,
+[data-theme="dark"] .border-gray-200,
+[data-theme="dark"] .border-gray-300,
+[data-theme="dark"] .border-slate-200,
+[data-theme="dark"] .border-zinc-200,
+[data-theme="dark"] .border {
+  border-color: var(--color-border) !important;
+}
+[data-theme="dark"] input,
+[data-theme="dark"] select,
+[data-theme="dark"] textarea {
+  background-color: var(--color-surface-alt) !important;
+  color: var(--color-text-primary) !important;
+  border-color: var(--color-border) !important;
+}
+[data-theme="dark"] .shadow-sm,
+[data-theme="dark"] .shadow,
+[data-theme="dark"] .shadow-md,
+[data-theme="dark"] .shadow-lg,
+[data-theme="dark"] .shadow-xl {
+  box-shadow: 0 10px 15px -3px rgba(0, 0, 0, 0.4), 0 4px 6px -2px rgba(0, 0, 0, 0.2) !important;
+}
+
+/* =========================================================
+   🐚 NEUMORPHISM (SOFT UI) THEME OVERRIDES
+   ========================================================= */
+[data-theme="neumorphism"] .bg-white,
+[data-theme="neumorphism"] .bg-white\/90,
+[data-theme="neumorphism"] .bg-white\/80 {
+  background-color: var(--color-surface) !important;
+  box-shadow: 6px 6px 12px #bebebe, -6px -6px 12px #ffffff !important;
+  border: none !important;
+}
+[data-theme="neumorphism"] .bg-gray-50,
+[data-theme="neumorphism"] .bg-gray-100,
+[data-theme="neumorphism"] .bg-gray-200,
+[data-theme="neumorphism"] .bg-slate-50,
+[data-theme="neumorphism"] .bg-slate-100,
+[data-theme="neumorphism"] .bg-slate-200,
+[data-theme="neumorphism"] .bg-zinc-50,
+[data-theme="neumorphism"] .bg-zinc-100 {
+  background-color: var(--color-background) !important;
+}
+[data-theme="neumorphism"] .text-gray-900,
+[data-theme="neumorphism"] .text-gray-800,
+[data-theme="neumorphism"] .text-slate-900,
+[data-theme="neumorphism"] .text-slate-800,
+[data-theme="neumorphism"] .text-zinc-900,
+[data-theme="neumorphism"] .text-black {
+  color: var(--color-text-primary) !important;
+}
+[data-theme="neumorphism"] .text-gray-700,
+[data-theme="neumorphism"] .text-gray-600,
+[data-theme="neumorphism"] .text-slate-700,
+[data-theme="neumorphism"] .text-slate-600 {
+  color: var(--color-text-secondary) !important;
+}
+[data-theme="neumorphism"] .text-gray-500,
+[data-theme="neumorphism"] .text-gray-400,
+[data-theme="neumorphism"] .text-slate-500,
+[data-theme="neumorphism"] .text-slate-400 {
+  color: var(--color-text-muted) !important;
+}
+[data-theme="neumorphism"] .border-gray-100,
+[data-theme="neumorphism"] .border-gray-200,
+[data-theme="neumorphism"] .border-gray-300,
+[data-theme="neumorphism"] .border-slate-200,
+[data-theme="neumorphism"] .border-zinc-200,
+[data-theme="neumorphism"] .border {
+  border-color: var(--color-border) !important;
+}
+[data-theme="neumorphism"] input,
+[data-theme="neumorphism"] select,
+[data-theme="neumorphism"] textarea,
+[data-theme="neumorphism"] .bg-white.border {
+  background-color: var(--color-surface-alt) !important;
+  box-shadow: inset 3px 3px 6px #bebebe, inset -3px -3px 6px #ffffff !important;
+  border: none !important;
+}
+[data-theme="neumorphism"] .shadow-sm,
+[data-theme="neumorphism"] .shadow,
+[data-theme="neumorphism"] .shadow-md,
+[data-theme="neumorphism"] .shadow-lg,
+[data-theme="neumorphism"] .shadow-xl {
+  box-shadow: 6px 6px 12px #bebebe, -6px -6px 12px #ffffff !important;
+}
+
+/* =========================================================
+   🪟 GLASSMORPHISM DARK THEME OVERRIDES
+   ========================================================= */
+[data-theme="glassmorphism-dark"] .bg-white,
+[data-theme="glassmorphism-dark"] .bg-white\/90,
+[data-theme="glassmorphism-dark"] .bg-white\/80 {
+  background: rgba(20, 20, 35, 0.45) !important;
+  backdrop-filter: blur(12px) !important;
+  -webkit-backdrop-filter: blur(12px) !important;
+  border: 1px solid rgba(255, 255, 255, 0.08) !important;
+  box-shadow: 0 8px 32px 0 rgba(0, 0, 0, 0.4) !important;
+}
+[data-theme="glassmorphism-dark"] .bg-gray-50,
+[data-theme="glassmorphism-dark"] .bg-gray-100,
+[data-theme="glassmorphism-dark"] .bg-gray-200,
+[data-theme="glassmorphism-dark"] .bg-slate-50,
+[data-theme="glassmorphism-dark"] .bg-slate-100,
+[data-theme="glassmorphism-dark"] .bg-slate-200,
+[data-theme="glassmorphism-dark"] .bg-zinc-50,
+[data-theme="glassmorphism-dark"] .bg-zinc-100 {
+  background-color: var(--color-background) !important;
+}
+[data-theme="glassmorphism-dark"] .text-gray-900,
+[data-theme="glassmorphism-dark"] .text-gray-800,
+[data-theme="glassmorphism-dark"] .text-slate-900,
+[data-theme="glassmorphism-dark"] .text-slate-800,
+[data-theme="glassmorphism-dark"] .text-zinc-900,
+[data-theme="glassmorphism-dark"] .text-black {
+  color: var(--color-text-primary) !important;
+}
+[data-theme="glassmorphism-dark"] .text-gray-700,
+[data-theme="glassmorphism-dark"] .text-gray-600,
+[data-theme="glassmorphism-dark"] .text-slate-700,
+[data-theme="glassmorphism-dark"] .text-slate-600 {
+  color: var(--color-text-secondary) !important;
+}
+[data-theme="glassmorphism-dark"] .text-gray-500,
+[data-theme="glassmorphism-dark"] .text-gray-400,
+[data-theme="glassmorphism-dark"] .text-slate-500,
+[data-theme="glassmorphism-dark"] .text-slate-400 {
+  color: var(--color-text-muted) !important;
+}
+[data-theme="glassmorphism-dark"] .border-gray-100,
+[data-theme="glassmorphism-dark"] .border-gray-200,
+[data-theme="glassmorphism-dark"] .border-gray-300,
+[data-theme="glassmorphism-dark"] .border-slate-200,
+[data-theme="glassmorphism-dark"] .border-zinc-200,
+[data-theme="glassmorphism-dark"] .border {
+  border-color: rgba(255, 255, 255, 0.1) !important;
+}
+[data-theme="glassmorphism-dark"] input,
+[data-theme="glassmorphism-dark"] select,
+[data-theme="glassmorphism-dark"] textarea {
+  background: rgba(255, 255, 255, 0.05) !important;
+  backdrop-filter: blur(8px) !important;
+  border: 1px solid rgba(255, 255, 255, 0.1) !important;
+  color: var(--color-text-primary) !important;
+}
+[data-theme="glassmorphism-dark"] .shadow-sm,
+[data-theme="glassmorphism-dark"] .shadow,
+[data-theme="glassmorphism-dark"] .shadow-md,
+[data-theme="glassmorphism-dark"] .shadow-lg,
+[data-theme="glassmorphism-dark"] .shadow-xl {
+  box-shadow: 0 8px 32px 0 rgba(0, 0, 0, 0.5) !important;
+}
+
+/* =========================================================
+   🔘 Compact Neumorphic Theme Switch (Uiverse.io)
+   ========================================================= */
+.switch-container {
+  position: relative;
+  width: 90px;
+  height: 38px;
+  background: var(--color-surface-alt);
+  border-radius: 50px;
+  box-shadow:
+    inset -2px -2px 6px var(--color-border-soft),
+    inset 2px 2px 6px rgba(0, 0, 0, 0.2);
+  transition: all 0.3s ease;
+  cursor: pointer;
+}
+
+/* Hidden Checkbox */
+.toggle-checkbox {
+  display: none;
+}
+
+/* Switch Label (Interactive Area) */
+.switch {
+  position: absolute;
+  top: 50%;
+  left: 0;
+  width: 100%;
+  height: 100%;
+  transform: translateY(-50%);
+  border-radius: 50px;
+  overflow: hidden;
+  cursor: pointer;
+}
+
+/* Toggle Button */
+.toggle {
+  position: absolute;
+  width: 44px;
+  height: 28px;
+  background: linear-gradient(145deg, var(--color-surface), var(--color-border));
+  border-radius: 50px;
+  top: 5px;
+  left: 5px;
+  box-shadow:
+    -1px -1px 4px rgba(255, 255, 255, 0.1),
+    1px 1px 4px rgba(0, 0, 0, 0.4);
+  transition: all 0.3s ease-in-out;
+  display: flex;
+  align-items: center;
+  justify-content: flex-start;
+  padding-left: 8px;
+}
+
+/* LED Light */
+.led {
+  width: 6px;
+  height: 6px;
+  background: grey;
+  border-radius: 50%;
+  box-shadow: 0 0 6px 1px rgba(0, 0, 0, 0.2);
+  transition: all 0.3s ease-in-out;
+}
+
+/* Active State for Toggle (ON) */
+.toggle-checkbox:checked + .switch .toggle {
+  left: 41px;
+  background: linear-gradient(145deg, var(--color-primary-light), var(--color-primary));
+  box-shadow:
+    -1px -1px 4px rgba(255, 255, 255, 0.05),
+    1px 1px 4px rgba(0, 0, 0, 0.5);
+}
+
+.toggle-checkbox:checked + .switch .led {
+  background: #ffcc00;
+  box-shadow: 0 0 8px 2px #ffcc00;
+}
+
+/* Hover Effect */
+.switch:hover .toggle {
+  box-shadow:
+    -2px -2px 6px rgba(255, 255, 255, 0.15),
+    2px 2px 6px rgba(0, 0, 0, 0.5);
 }

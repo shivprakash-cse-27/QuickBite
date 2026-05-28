@@ -10,6 +10,7 @@ import axios from "axios";
 import { setSearchItems, setUserData } from "../redux/userSlice";
 import { serverUrl } from "../App";
 import { useNavigate } from "react-router-dom";
+import ThemeSelector from "./ThemeSelector";
 
 function Nav() {
   const { userData, currentCity, cartItems } = useSelector(
@@ -142,6 +143,9 @@ function Nav() {
             </button>
           </>
         )}
+
+        {/* Theme Selector Dropdown */}
+        <ThemeSelector />
 
         {/* Avatar */}
         <div
