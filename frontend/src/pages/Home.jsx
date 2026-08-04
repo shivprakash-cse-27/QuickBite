@@ -12,9 +12,9 @@ function Home() {
   return (
     <div className='w-[100vw] min-h-[100vh] pt-[100px] flex flex-col items-center bg-[#FFF9F6]'>
 
-      {userData.role === "user" && <UserDashboard />}
-      {userData.role === "owner" && <OwnerDashboard />}
-      {userData.role === "deliveryBoy" && <DeliveryBoy />}
+      {(!userData || userData?.role === "user") && <UserDashboard />}
+      {userData?.role === "owner" && <OwnerDashboard />}
+      {userData?.role === "deliveryBoy" && <DeliveryBoy />}
 
     </div>
   )

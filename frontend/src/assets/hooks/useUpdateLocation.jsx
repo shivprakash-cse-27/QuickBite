@@ -31,31 +31,35 @@ function useUpdateLocation() {
 
 
   useEffect(() => {
-  const updateLocation = async (lat, lon) => {
-    try {
-      const result = await axios.post(
-        `${serverUrl}/api/user/update-location`,
-        { lat, lon },
-        { withCredentials: true }
-      );
+    if (!userData) return;
 
-     // console.log( result.data);
-    } catch (err) {
-      console.error(
-        "update-location error:",
-        err?.response?.data || err.message
-      );
-    }
-  };
+    const updateLocation = async (lat, lon) => {
+      try {
+        const result = await axios.post(
+          `${serverUrl}/api/user/update-location`,
+          { lat, lon },
+          { withCredentials: true }
+        );
 
+       // console.log( result.data);
+      } catch (err) {
+        console.error(
+          "update-location error:",
+          err?.response?.data || err.message
+        );
+      }
+    };
 
+    const watchId = navigator.geolocation.watchPosition((pos) => {
+      updateLocation(pos.coords.latitude, pos.coords.longitude);
+    });
 
-
-
-navigator.geolocation.watchPosition((pos)=>{
-  updateLocation(pos.coords.latitude, pos.coords.longitude)
-})
-}, [userData]);
+    return () => {
+      if (navigator.geolocation && watchId) {
+        navigator.geolocation.clearWatch(watchId);
+      }
+    };
+  }, [userData]);
 
 
 

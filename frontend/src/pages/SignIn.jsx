@@ -2,7 +2,7 @@ import React, { useState } from "react";
 import { FaEye } from "react-icons/fa";
 import { FaEyeSlash } from "react-icons/fa";
 import { FcGoogle } from "react-icons/fc";
-import { useNavigate } from "react-router-dom";
+import { useNavigate, useSearchParams } from "react-router-dom";
 import axios from "axios";
 import { serverUrl } from "../App";
 import { GoogleAuthProvider, signInWithPopup } from "firebase/auth";
@@ -20,12 +20,15 @@ const SignIn = () => {
 
   const [showPassword, setShowPassword] = useState(false);
   const navigate = useNavigate();
+  const [searchParams] = useSearchParams();
+  const redirectUrl = searchParams.get("redirect") || "/";
 
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [err, setErr] = useState("");
   const [loading, setLoading] = useState(false);
   const dispatch = useDispatch();
+
   const handleSignIn = async () => {
     setLoading(true);
     try {
@@ -37,18 +40,19 @@ const SignIn = () => {
       dispatch(setUserData(result.data));
       setErr("");
       setLoading(false);
+      navigate(redirectUrl, { replace: true });
     } catch (error) {
-      setErr(error.response.data.message);
+      setErr(error.response?.data?.message || "SignIn failed");
       setLoading(false);
     }
   };
 
   // Google Authentication
   const handleGoogleAuth = async () => {
-    const provider = new GoogleAuthProvider();
-    const result = await signInWithPopup(auth, provider);
-
     try {
+      const provider = new GoogleAuthProvider();
+      const result = await signInWithPopup(auth, provider);
+
       const { data } = await axios.post(
         `${serverUrl}/api/auth/google-auth`,
         {
@@ -57,6 +61,7 @@ const SignIn = () => {
         { withCredentials: true }
       );
       dispatch(setUserData(data));
+      navigate(redirectUrl, { replace: true });
     } catch (error) {
       console.log(error);
     }
@@ -171,7 +176,7 @@ const SignIn = () => {
               {/*Create an account an account /signUp */}
               <p
                 className="text-center mt-6 cursor-pointer"
-                onClick={() => navigate("/signup")}
+                onClick={() => navigate(`/signup${searchParams.get("redirect") ? `?redirect=${encodeURIComponent(searchParams.get("redirect"))}` : ""}`)}
               >
                 Create a new account ?{" "}
                 <span className="text-[#ff4d2d] ">SignUp</span>
@@ -183,9 +188,9 @@ const SignIn = () => {
         <div className="h-[562px] max-w-md ">
           <img
             src={sinIn}
-            onClick={() => navigate("/signup")}
+            onClick={() => navigate(`/signup${searchParams.get("redirect") ? `?redirect=${encodeURIComponent(searchParams.get("redirect"))}` : ""}`)}
             alt=""
-            className="h-full w-full object-cover"
+            className="h-full w-full object-cover cursor-pointer"
           />
         </div>
       </div>

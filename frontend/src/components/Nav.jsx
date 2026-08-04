@@ -9,14 +9,17 @@ import { useDispatch, useSelector } from "react-redux";
 import axios from "axios";
 import { setSearchItems, setUserData } from "../redux/userSlice";
 import { serverUrl } from "../App";
-import { useNavigate } from "react-router-dom";
+import { useLocation, useNavigate } from "react-router-dom";
 import ThemeSelector from "./ThemeSelector";
+import useAuthGuard from "../assets/hooks/useAuthGuard";
 
 function Nav() {
   const { userData, currentCity, cartItems } = useSelector(
     (state) => state.user
   );
   const { myShopData } = useSelector((state) => state.owner);
+  const { requireAuth } = useAuthGuard();
+  const location = useLocation();
 
   const [showInfo, setShowInfo] = useState(false);
   const [showSearch, setShowSearch] = useState(false);
@@ -67,11 +70,11 @@ function Nav() {
       </h1>
 
       {/* Desktop Search */}
-      {userData.role === "user" && (
+      {(!userData || userData?.role === "user") && (
         <div className="hidden md:flex items-center w-[45%] bg-white border rounded-xl px-3 py-2 shadow-sm">
           <FaLocationDot className="text-orange-500 mr-2" />
           <span className="text-sm text-gray-600 border-r pr-2 mr-2">
-            {currentCity}
+            {currentCity || "Select City"}
           </span>
 
           <IoIosSearch className="text-gray-500 mr-2" />
@@ -89,7 +92,7 @@ function Nav() {
       <div className="flex items-center gap-4">
 
         {/* Mobile Search Toggle */}
-        {userData.role === "user" && (
+        {(!userData || userData?.role === "user") && (
           <button
             className="md:hidden text-orange-500"
             onClick={() => setShowSearch(!showSearch)}
@@ -99,7 +102,7 @@ function Nav() {
         )}
 
         {/* Owner Buttons */}
-        {userData.role === "owner" ? (
+        {userData?.role === "owner" ? (
           <>
             {myShopData && (
               <button
@@ -124,10 +127,10 @@ function Nav() {
             {/* Cart */}
             <div
               className="relative cursor-pointer"
-              onClick={() => navigate("/cart")}
+              onClick={() => requireAuth(() => navigate("/cart"))}
             >
               <IoCartOutline size={24} className="text-orange-500" />
-              {cartItems.length > 0 && (
+              {cartItems?.length > 0 && (
                 <span className="absolute -top-2 -right-2 bg-orange-500 text-white text-[10px] px-1.5 py-[1px] rounded-full">
                   {cartItems.length}
                 </span>
@@ -136,8 +139,8 @@ function Nav() {
 
             {/* Orders */}
             <button
-              onClick={() => navigate("/my-orders")}
-              className="hidden md:block px-3 py-1 rounded-lg bg-orange-100 text-orange-500 text-sm"
+              onClick={() => requireAuth(() => navigate("/my-orders"))}
+              className="hidden md:block px-3 py-1 rounded-lg bg-orange-100 text-orange-500 text-sm font-medium hover:bg-orange-200 transition cursor-pointer"
             >
               My Orders
             </button>
@@ -147,16 +150,25 @@ function Nav() {
         {/* Theme Selector Dropdown */}
         <ThemeSelector />
 
-        {/* Avatar */}
-        <div
-          onClick={() => setShowInfo(!showInfo)}
-          className="w-9 h-9 rounded-full bg-orange-500 text-white flex items-center justify-center font-semibold cursor-pointer"
-        >
-          {userData?.fullName?.[0]}
-        </div>
+        {/* Avatar or Login Button */}
+        {userData ? (
+          <div
+            onClick={() => setShowInfo(!showInfo)}
+            className="w-9 h-9 rounded-full bg-orange-500 text-white flex items-center justify-center font-semibold cursor-pointer"
+          >
+            {userData?.fullName?.[0]}
+          </div>
+        ) : (
+          <button
+            onClick={() => navigate(`/signin?redirect=${encodeURIComponent(location.pathname + location.search)}`)}
+            className="px-4 py-1.5 rounded-lg bg-orange-500 text-white font-semibold hover:bg-orange-600 transition text-sm cursor-pointer shadow-sm"
+          >
+            Login
+          </button>
+        )}
 
         {/* Dropdown */}
-        {showInfo && (
+        {showInfo && userData && (
           <div className="absolute right-4 top-[70px] bg-white shadow-xl rounded-xl p-4 w-40 flex flex-col gap-2">
             <p className="font-semibold">{userData.fullName}</p>
 
@@ -178,7 +190,7 @@ function Nav() {
       </div>
 
       {/* Mobile Search Bar */}
-      {showSearch && userData.role === "user" && (
+      {showSearch && (!userData || userData?.role === "user") && (
         <div className="absolute top-[70px] left-0 w-full bg-white p-3 shadow-md md:hidden flex items-center gap-2">
           <FaLocationDot className="text-orange-500" />
           <span className="text-sm">{currentCity}</span>
