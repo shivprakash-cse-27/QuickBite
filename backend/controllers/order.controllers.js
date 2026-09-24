@@ -1,5 +1,6 @@
 import DeliveryAssignment from "../models/deliveryAssignment.model.js";
 import Order from "../models/order.model.js";
+import Item from "../models/item.models.js";
 import Shop from "../models/shop.model.js";
 import User from "../models/user.models.js";
 import { sendDeliveryOtpMail } from "../utils/mail.js";
@@ -70,11 +71,20 @@ export const placeOrder = async (req, res) => {
 
     //Razorpay online Place
     if (paymentMethod == "online") {
-      const razorOrder = await instance.orders.create({
-        amount: Math.round(totalAmount * 100),
-        currency: "INR",
-        receipt: `receipt_${Date.now()}`,
-      });
+      let razorOrder;
+      try {
+        razorOrder = await instance.orders.create({
+          amount: Math.round(totalAmount * 100),
+          currency: "INR",
+          receipt: `receipt_${Date.now()}`,
+        });
+      } catch (rzpErr) {
+        console.error("Razorpay order creation failed:", rzpErr);
+        const rzpMessage = rzpErr?.error?.description || rzpErr?.message || "Authentication failed. Please check Razorpay keys.";
+        return res.status(400).json({
+          message: `Razorpay error: ${rzpMessage}`,
+        });
+      }
 
       const newOrder = await Order.create({
         user: req.userId,
@@ -130,7 +140,11 @@ export const placeOrder = async (req, res) => {
 
     return res.status(201).json(newOrder);
   } catch (error) {
-    return res.status(500).json({ message: `place order error ${error}` });
+    const errorMsg =
+      error?.error?.description ||
+      error?.message ||
+      (typeof error === "object" ? JSON.stringify(error) : String(error));
+    return res.status(500).json({ message: `place order error: ${errorMsg}` });
   }
 };
 

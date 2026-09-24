@@ -127,7 +127,9 @@ const CheckOut = () => {
         openRazorpayWindow(orderId, razorOrder);
       }
     } catch (error) {
-      console.log("Place order error:", error.response?.data || error);
+      const errMsg = error.response?.data?.message || "Failed to place order. Please try Cash on Delivery.";
+      console.log("Place order error:", errMsg);
+      alert(errMsg);
     }
   };
 
