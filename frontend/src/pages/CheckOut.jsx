@@ -11,10 +11,21 @@ import { FaCreditCard } from "react-icons/fa";
 import { MapContainer, Marker, TileLayer, useMap } from "react-leaflet";
 import { useDispatch, useSelector } from "react-redux";
 import "leaflet/dist/leaflet.css";
+import L from "leaflet";
+import markerIcon2x from "leaflet/dist/images/marker-icon-2x.png";
+import markerIcon from "leaflet/dist/images/marker-icon.png";
+import markerShadow from "leaflet/dist/images/marker-shadow.png";
 import { setAddress, setLocation } from "../redux/mapSlice";
 import axios from "axios";
 import { serverUrl } from "../App";
 import { addMyOrder } from "../redux/userSlice";
+
+delete L.Icon.Default.prototype._getIconUrl;
+L.Icon.Default.mergeOptions({
+  iconRetinaUrl: markerIcon2x,
+  iconUrl: markerIcon,
+  shadowUrl: markerShadow,
+});
 
 function RecenterMap({ location }) {
   const map = useMap(); // ✅ VALID
@@ -116,7 +127,7 @@ const CheckOut = () => {
         openRazorpayWindow(orderId, razorOrder);
       }
     } catch (error) {
-      console.log(error);
+      console.log("Place order error:", error.response?.data || error);
     }
   };
 

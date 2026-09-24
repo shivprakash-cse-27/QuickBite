@@ -65,7 +65,10 @@ const App = () => {
   }, []);
 
   useEffect(() => {
-    const socketInstance = io(serverUrl, { withCredentials: true })
+    const socketInstance = io(serverUrl, {
+      withCredentials: true,
+      transports: ['polling', 'websocket'],
+    })
     setSocket(socketInstance)
     socketInstance.on('connect', () => {
       if (userData) {
