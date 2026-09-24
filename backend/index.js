@@ -16,25 +16,28 @@ import { socketHandler } from "./socket.js";
 const app = express();
 const server = http.createServer(app)
 
+const allowedOrigins = Array.from(
+  new Set([
+    "http://localhost:5173",
+    "https://quickbite-vcji.onrender.com",
+    process.env.FRONTEND_URL?.replace(/\/$/, ""),
+  ].filter(Boolean))
+);
+
+const corsOptions = {
+  origin: allowedOrigins,
+  credentials: true,
+};
+
 const io = new Server(server, {
-  cors:{
-    origin: "https://quickbite-vcji.onrender.com",
-    credentials: true,
-  }
-})
+  cors: corsOptions,
+});
 
 app.set("io", io);
 
+const port = process.env.PORT || 5000;
 
-
-const port = process.env.PORT || 5000 ;
-
-app.use(
-  cors({
-    origin: "https://quickbite-vcji.onrender.com",
-    credentials: true,
-  })
-);
+app.use(cors(corsOptions));
 ///1:24:20
 app.use(express.json());
 app.use(cookieParser());

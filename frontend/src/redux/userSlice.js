@@ -14,7 +14,6 @@ const userSlice = createSlice({
     totalAmount: 0,
     myOrders: null,
     searchItems:null,
-    socket:null,
   },
   reducers: {
     setUserData: (state, action) => {
@@ -34,9 +33,6 @@ const userSlice = createSlice({
     },
     setItemsInMyCity: (state, action) => {
       state.itemsInMyCity = action.payload;
-    },
-    setSocket: (state, action) => {
-      state.socket = action.payload;
     },
     addToCart: (state, action) => {
       const cartItem = action.payload;
@@ -123,7 +119,6 @@ export const {
   addMyOrder,
   updateOrderStatus,
   setSearchItems,
-  setSocket,
   updateRealtimeOrderStatus
 } = userSlice.actions;
 export default userSlice.reducer;

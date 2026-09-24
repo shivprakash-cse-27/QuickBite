@@ -7,9 +7,11 @@ import DeliveryBoyTracking from "./DeliveryBoyTracking";
 import { Bar, BarChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
 
 import { ClipLoader } from "react-spinners";
+import { useSocket } from "../context/SocketContext";
 
 const DeliveryBoy = () => {
-  const { userData, socket } = useSelector((state) => state.user);
+  const { userData } = useSelector((state) => state.user);
+  const socket = useSocket();
   const [currentOrder, setCurrentOrder] = useState();
   const [showOtpBox, setShowOtpBox] = useState(false);
   const [availableAssignments, setAvailableAssignments] = useState(null);
@@ -18,6 +20,27 @@ const DeliveryBoy = () => {
   const [deliveryBoyLocation, setDeliveryBoyLocation] = useState(null);
   const [loading, setLoading] = useState(false);
   const [message, setMessage] = useState("");
+  const [currentRoute, setCurrentRoute] = useState(null);
+
+  const fetchDeliveryRoute = async (orderId, shopId) => {
+    try {
+      const result = await axios.get(
+        `${serverUrl}/api/order/route/${orderId}/${shopId}`,
+        { withCredentials: true }
+      );
+      if (result.data?.success) {
+        setCurrentRoute(result.data);
+      }
+    } catch (error) {
+      console.log("Fetch delivery route error:", error);
+    }
+  };
+
+  useEffect(() => {
+    if (currentOrder?._id && currentOrder?.shopOrder?.shop?._id) {
+      fetchDeliveryRoute(currentOrder._id, currentOrder.shopOrder.shop._id);
+    }
+  }, [currentOrder]);
 
   useEffect(() => {
     if (!socket || userData.role !== "deliveryBoy") return;
@@ -262,6 +285,12 @@ const DeliveryBoy = () => {
                 {currentOrder.shopOrder.shopOrderItems.length} items |{" "}
                 {currentOrder.shopOrder.subtotal}
               </p>
+              {currentRoute && (
+                <div className="mt-2 text-xs text-orange-600 bg-orange-50 p-2 rounded-lg border border-orange-100 flex justify-between items-center">
+                  <span>🛣️ Route: {currentRoute.path?.join(" ➔ ")}</span>
+                  <span className="font-bold">{currentRoute.distance} {currentRoute.unit}</span>
+                </div>
+              )}
             </div>
             <DeliveryBoyTracking
               data={{
@@ -273,6 +302,15 @@ const DeliveryBoy = () => {
                   lat: currentOrder.deliveryAddress.latitude,
                   lon: currentOrder.deliveryAddress.longitude,
                 },
+                shopLocation: {
+                  lat: currentOrder.shopOrder.shop?.location?.coordinates?.[1],
+                  lon: currentOrder.shopOrder.shop?.location?.coordinates?.[0],
+                },
+                shopName: currentOrder.shopOrder.shop?.name,
+                routeCoordinates: currentRoute?.coordinates || [],
+                routeDistance: currentRoute?.distance,
+                routeUnit: currentRoute?.unit,
+                path: currentRoute?.path,
               }}
             />
             {!showOtpBox ? (

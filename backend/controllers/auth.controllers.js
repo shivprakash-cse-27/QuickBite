@@ -3,6 +3,17 @@ import bcrypt from "bcryptjs";
 import genToken from "../utils/token.js";
 import { sendOtpMail } from "../utils/mail.js";
 
+// Environment-aware cookie options
+const getCookieOptions = () => {
+  const isProduction = process.env.NODE_ENV === "production";
+  return {
+    httpOnly: true,
+    secure: isProduction,
+    sameSite: isProduction ? "none" : "lax",
+    maxAge: 7 * 24 * 60 * 60 * 1000,
+  };
+};
+
 // signUp
 export const signUp = async (req, res) => {
   try {
@@ -30,12 +41,7 @@ export const signUp = async (req, res) => {
     });
 
     const token = await genToken(user._id);
-    res.cookie("token", token, {
-      httpOnly: true, //Prevent JavaScript to access cookie
-      secure: true, //process.env.NODE_ENV === 'production', //User secure cookies in production
-      sameSite: "none", //process.env.NODE_ENV === 'production' ? 'none' : 'strict',//CSRF protection
-      maxAge: 7 * 24 * 60 * 60 * 1000, //Cookie expiration time
-    });
+    res.cookie("token", token, getCookieOptions());
 
     return res.status(201).json(user);
   } catch (error) {
@@ -59,12 +65,7 @@ export const signIn = async (req, res) => {
 
     //Token
     const token = await genToken(user._id);
-    res.cookie("token", token, {
-      httpOnly: true, //Prevent JavaScript to access cookie
-      secure: true, //process.env.NODE_ENV === 'production', //User secure cookies in production
-      sameSite: "none", //process.env.NODE_ENV === 'production' ? 'none' : 'strict',//CSRF protection
-      maxAge: 7 * 24 * 60 * 60 * 1000, //Cookie expiration time
-    });
+    res.cookie("token", token, getCookieOptions());
 
     return res.status(200).json(user);
   } catch (error) {
@@ -75,11 +76,12 @@ export const signIn = async (req, res) => {
 // signOut
 export const signOut = async (req, res) => {
   try {
-    res.clearCookie("token"/*, {
+    const isProduction = process.env.NODE_ENV === "production";
+    res.clearCookie("token", {
       httpOnly: true,
-      secure: process.env.NODE_ENV === "production",
-      sameSite: process.env.NODE_ENV === "production" ? "none" : "strict",
-    }*/);
+      secure: isProduction,
+      sameSite: isProduction ? "none" : "lax",
+    });
     return res.status(200).json({ message: "Logout successfully" });
   } catch (error) {
     return res.status(500).json(`sign out error ${error}`);
@@ -164,12 +166,7 @@ export const googleAuth=async (req,res) =>{
     }
 
     const token = await genToken(user._id);
-    res.cookie("token", token, {
-      httpOnly: true,
-      secure: true, //process.env.NODE_ENV === 'production',
-      sameSite: "none", //process.env.NODE_ENV === 'production' ? 'none' : 'strict',
-      maxAge: 7 * 24 * 60 * 60 * 1000,
-    });
+    res.cookie("token", token, getCookieOptions());
     return res.status(201).json(user);
   } catch (error) {
     return res.status(500).json(`googleAuth ${error}`);

@@ -2,6 +2,7 @@ import React, { useState } from 'react'
 import { IoIosArrowRoundBack } from "react-icons/io";
 import { useNavigate } from 'react-router-dom';
 import { FaUtensils } from "react-icons/fa";
+import { TbCurrentLocation } from "react-icons/tb";
 import { useDispatch, useSelector } from 'react-redux';
 import axios from 'axios';
 import { serverUrl } from '../App';
@@ -10,14 +11,66 @@ import { setMyShopData } from '../redux/ownerSlice';
 const CreateEditShop = () => {
     const navigate =useNavigate()
     const {myShopData} = useSelector(state=>state.owner)
-    const {currentCity, currentState, currentAddress} = useSelector(state=>state.user)
-    const[name, setName] =useState(myShopData?.name || "")
-    const[address, setAddress] =useState(myShopData?.address || currentAddress )
-    const[city, setCity] =useState(myShopData?.city || currentCity)
-    const[state, setState] =useState(myShopData?.state || currentState)
+    const {currentCity, currentState, currentAddress, userData} = useSelector(state=>state.user)
+    const {location: mapLocation} = useSelector(state=>state.map || {})
+    const apiKey = import.meta.env.VITE_GEOAPIKEY;
+
+    const [name, setName] =useState(myShopData?.name || "")
+    const [address, setAddress] =useState(myShopData?.address || currentAddress || "")
+    const [city, setCity] =useState(myShopData?.city || currentCity || "")
+    const [state, setState] =useState(myShopData?.state || currentState || "")
     const [frontendImage, setFrontendImage]=useState(myShopData?.image || null)
     const [backendImage, setBackendImage] = useState(null)
+
+    const initialLat = myShopData?.location?.coordinates?.[1] ?? mapLocation?.lat ?? userData?.location?.coordinates?.[1] ?? "";
+    const initialLon = myShopData?.location?.coordinates?.[0] ?? mapLocation?.lon ?? userData?.location?.coordinates?.[0] ?? "";
+    const [latitude, setLatitude] = useState(initialLat);
+    const [longitude, setLongitude] = useState(initialLon);
+    const [detectingLocation, setDetectingLocation] = useState(false);
+
     const dispatch = useDispatch()
+
+    const handleDetectLocation = () => {
+      if (!navigator.geolocation) {
+        alert("Geolocation is not supported by your browser");
+        return;
+      }
+      setDetectingLocation(true);
+      navigator.geolocation.getCurrentPosition(
+        async (position) => {
+          const lat = position.coords.latitude;
+          const lon = position.coords.longitude;
+          setLatitude(lat);
+          setLongitude(lon);
+          if (apiKey) {
+            try {
+              const result = await axios.get(
+                `https://api.geoapify.com/v1/geocode/reverse?lat=${lat}&lon=${lon}&format=json&apiKey=${apiKey}`
+              );
+              const data = result?.data?.results?.[0];
+              if (data) {
+                if (data.city || data.county) setCity(data.city || data.county);
+                if (data.state) setState(data.state);
+                if (data.address_line1 || data.address_line2) {
+                  setAddress(
+                    [data.address_line1, data.address_line2]
+                      .filter(Boolean)
+                      .join(", ")
+                  );
+                }
+              }
+            } catch (err) {
+              console.log("Geocoding error:", err);
+            }
+          }
+          setDetectingLocation(false);
+        },
+        (error) => {
+          console.error("Location error:", error);
+          setDetectingLocation(false);
+        }
+      );
+    };
 
     const handleImage=(e)=>{
       const file=e.target.files[0]
@@ -33,6 +86,12 @@ const CreateEditShop = () => {
         formData.append("city",city)
         formData.append("state",state)
         formData.append("address",address)
+        if (latitude !== "" && latitude !== null && latitude !== undefined) {
+          formData.append("latitude", latitude)
+        }
+        if (longitude !== "" && longitude !== null && longitude !== undefined) {
+          formData.append("longitude", longitude)
+        }
         if(backendImage){
           formData.append("image", backendImage)
 
@@ -96,6 +155,46 @@ const CreateEditShop = () => {
                 <label className='block text-sm font-medium text-gray-700 mb-1'>Shop Address</label>
                 <input type="text" placeholder='Enter Shop Address' className='w-full px-4 py-2 border rounded-lg focus:outline-none focus:ring-2 focus:ring-orange-500' onChange={(e)=>setAddress(e.target.value)} value={address}/>
               </div>
+
+              {/* Shop Coordinates */}
+              <div>
+                <div className='flex justify-between items-center mb-1'>
+                  <label className='block text-sm font-medium text-gray-700'>
+                    Shop Coordinates (Latitude & Longitude)
+                  </label>
+                  <button
+                    type="button"
+                    onClick={handleDetectLocation}
+                    className='text-xs flex items-center gap-1 text-[#ff4d2d] hover:text-[#e64323] font-semibold cursor-pointer'
+                  >
+                    <TbCurrentLocation size={14} />
+                    {detectingLocation ? "Detecting..." : "Detect Current Location"}
+                  </button>
+                </div>
+                <div className='grid grid-cols-1 md:grid-cols-2 gap-4'>
+                  <div>
+                    <input
+                      type="number"
+                      step="any"
+                      placeholder="Latitude (e.g. 28.6139)"
+                      className='w-full px-4 py-2 border rounded-lg focus:outline-none focus:ring-2 focus:ring-orange-500 text-sm'
+                      value={latitude}
+                      onChange={(e) => setLatitude(e.target.value)}
+                    />
+                  </div>
+                  <div>
+                    <input
+                      type="number"
+                      step="any"
+                      placeholder="Longitude (e.g. 77.2090)"
+                      className='w-full px-4 py-2 border rounded-lg focus:outline-none focus:ring-2 focus:ring-orange-500 text-sm'
+                      value={longitude}
+                      onChange={(e) => setLongitude(e.target.value)}
+                    />
+                  </div>
+                </div>
+              </div>
+
               {/* Submit button */}
              <button className={` w-full font-semibold py-2 rounded-lg transition duration-200 bg-[#ff4d2d] text-white hover:bg-[#e64323] cursor-pointer `} >Save </button>
           </form>

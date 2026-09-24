@@ -5,6 +5,7 @@ import User from "../models/user.models.js";
 import { sendDeliveryOtpMail } from "../utils/mail.js";
 import Razorpay from "razorpay";
 import dotenv from "dotenv";
+import { calculateDeliveryRoute } from "../services/roadGraph.js";
 dotenv.config();
 
 let instance = new Razorpay({
@@ -32,7 +33,7 @@ export const placeOrder = async (req, res) => {
     const groupItemsByShop = {}; //store the shop id for item
     // cartItems loop & dived Shop Items
     cartItems.forEach((item) => {
-      const shopId = item.shop;
+      const shopId = item.shop?._id ? item.shop._id : item.shop;
       if (!groupItemsByShop[shopId]) {
         groupItemsByShop[shopId] = [];
       }
@@ -55,10 +56,10 @@ export const placeOrder = async (req, res) => {
 
         return {
           shop: shop._id,
-          owner: shop.owner._id,
+          owner: shop.owner?._id || shop.owner,
           subtotal,
           shopOrderItems: items.map((i) => ({
-            item: i.id,
+            item: i.id || i._id,
             price: i.price,
             quantity: i.quantity,
             name: i.name,
@@ -652,5 +653,85 @@ export const getTodayDeliveries = async (req, res) => {
     res.status(500).json({ message: `today deliveries error ${error}` });
   }
 }
+
+// Get Dijkstra Shortest Delivery Route for Order
+export const getOrderDeliveryRoute = async (req, res) => {
+  try {
+    const { orderId, shopId } = req.params;
+    const targetShopId = shopId || req.query.shopId;
+
+    const order = await Order.findById(orderId).populate("shopOrders.shop");
+    if (!order) {
+      return res.status(404).json({ message: "Order not found" });
+    }
+
+    const customerLat = order.deliveryAddress?.latitude;
+    const customerLon = order.deliveryAddress?.longitude;
+
+    if (
+      customerLat === undefined ||
+      customerLon === undefined ||
+      isNaN(Number(customerLat)) ||
+      isNaN(Number(customerLon))
+    ) {
+      return res.status(400).json({
+        message: "Customer delivery coordinates not found in order",
+      });
+    }
+
+    let selectedShopOrder = null;
+    if (targetShopId) {
+      selectedShopOrder = order.shopOrders.find(
+        (so) => String(so.shop?._id || so.shop) === String(targetShopId)
+      );
+    } else {
+      selectedShopOrder = order.shopOrders[0];
+    }
+
+    if (!selectedShopOrder || !selectedShopOrder.shop) {
+      return res.status(404).json({ message: "Shop not found for this order" });
+    }
+
+    const shop = selectedShopOrder.shop;
+    const shopLat = shop.location?.coordinates?.[1];
+    const shopLon = shop.location?.coordinates?.[0];
+
+    if (
+      shopLat === undefined ||
+      shopLon === undefined ||
+      (shopLat === 0 && shopLon === 0)
+    ) {
+      return res.status(400).json({
+        message:
+          "Shop coordinates not configured yet. Please update shop location in owner dashboard.",
+      });
+    }
+
+    const routeResult = calculateDeliveryRoute(
+      { latitude: Number(shopLat), longitude: Number(shopLon) },
+      { latitude: Number(customerLat), longitude: Number(customerLon) }
+    );
+
+    return res.status(200).json({
+      success: true,
+      orderId: order._id,
+      shopId: shop._id,
+      shopName: shop.name,
+      distance: routeResult.distance,
+      unit: routeResult.unit,
+      path: routeResult.path,
+      pathDetails: routeResult.pathDetails,
+      coordinates: routeResult.coordinates,
+      customerLocation: { lat: Number(customerLat), lon: Number(customerLon) },
+      shopLocation: { lat: Number(shopLat), lon: Number(shopLon) },
+    });
+  } catch (error) {
+    console.error("Get order delivery route error:", error);
+    return res.status(500).json({
+      message: `Error calculating delivery route: ${error.message}`,
+    });
+  }
+};
+
 
 

@@ -4,30 +4,66 @@ import mongoose from "mongoose";
 
 export const createEditShop = async (req,res) => {
     try {
-        const {name, city,state,address}=req.body
+        const { name, city, state, address, latitude, longitude } = req.body;
         let image;
 
-        if(req.file){
-            console.log(req.file)
-            image=await uploadOnCloudinary(req.file.path)
-        }
-        let shop=await Shop.findOne({owner:req.userId})
-        if(!shop){
-            // create new shop
-            shop=await Shop.create({
-            name,city,state,address,image,owner:req.userId
-        })
-        }else{
-            shop=await Shop.findByIdAndUpdate(shop._id,{
-            name,city,state,address,image,owner:req.userId
-        },{new:true})
+        if (req.file) {
+            console.log(req.file);
+            image = await uploadOnCloudinary(req.file.path);
         }
 
-        await shop.populate("owner items")
-        return res.status(201).json(shop)
+        let locationData;
+        if (
+            latitude !== undefined &&
+            longitude !== undefined &&
+            latitude !== "" &&
+            longitude !== "" &&
+            !isNaN(Number(latitude)) &&
+            !isNaN(Number(longitude))
+        ) {
+            locationData = {
+                type: "Point",
+                coordinates: [Number(longitude), Number(latitude)]
+            };
+        }
+
+        let shop = await Shop.findOne({ owner: req.userId });
+        if (!shop) {
+            // create new shop
+            const shopPayload = {
+                name,
+                city,
+                state,
+                address,
+                image,
+                owner: req.userId
+            };
+            if (locationData) {
+                shopPayload.location = locationData;
+            }
+            shop = await Shop.create(shopPayload);
+        } else {
+            const updatePayload = {
+                name,
+                city,
+                state,
+                address,
+                owner: req.userId
+            };
+            if (image) {
+                updatePayload.image = image;
+            }
+            if (locationData) {
+                updatePayload.location = locationData;
+            }
+            shop = await Shop.findByIdAndUpdate(shop._id, updatePayload, { new: true });
+        }
+
+        await shop.populate("owner items");
+        return res.status(201).json(shop);
     } catch (error) {
         console.error("Create/Edit Shop Error:", error);
-        return res.status(500).json({message:`create shop error ${error}`})
+        return res.status(500).json({ message: `create shop error ${error}` });
     }
 }
 

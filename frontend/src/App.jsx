@@ -1,4 +1,4 @@
-import React, { useEffect } from 'react'
+import React, { useEffect, useState } from 'react'
 import { Navigate, Route, Routes } from 'react-router-dom'
 import axios from 'axios'
 import SignUp from './pages/SignUp'
@@ -24,14 +24,15 @@ import TrackOrderPage from './pages/TrackOrderPage'
 import Shop from './pages/Shop'
 import ProtectedRoute from './components/ProtectedRoute'
 import { io } from 'socket.io-client'
-import { setSocket } from './redux/userSlice'
+import { SocketContext } from './context/SocketContext'
 
 
-export const serverUrl = "https://quickbite-backend-tiqz.onrender.com";
+export const serverUrl = (import.meta.env.VITE_SERVER_URL || "https://quickbite-backend-tiqz.onrender.com").replace(/\/$/, "");
 
 const App = () => {
   const { userData } = useSelector(state => state.user)
   const dispatch = useDispatch()
+  const [socket, setSocket] = useState(null)
 
   useGetCurrentUser()
   useUpdateLocation()
@@ -65,7 +66,7 @@ const App = () => {
 
   useEffect(() => {
     const socketInstance = io(serverUrl, { withCredentials: true })
-    dispatch(setSocket(socketInstance))
+    setSocket(socketInstance)
     socketInstance.on('connect', () => {
       if (userData) {
         socketInstance.emit('identity', { userId: userData._id })
@@ -77,22 +78,24 @@ const App = () => {
   }, [userData?._id])
 
   return (
-    <Routes>
-      <Route path='/signup' element={!userData ? <SignUp /> : <Navigate to={"/"} />} />
-      <Route path='/signin' element={!userData ? <SignIn /> : <Navigate to={"/"} />} />
-      <Route path='/forgot-password' element={!userData ? <ForgotPassword /> : <Navigate to={"/"} />} />
-      <Route path="/" element={<Home />} />
-      <Route path='/shop/:shopId' element={<Shop />} />
+    <SocketContext.Provider value={socket}>
+      <Routes>
+        <Route path='/signup' element={!userData ? <SignUp /> : <Navigate to={"/"} />} />
+        <Route path='/signin' element={!userData ? <SignIn /> : <Navigate to={"/"} />} />
+        <Route path='/forgot-password' element={!userData ? <ForgotPassword /> : <Navigate to={"/"} />} />
+        <Route path="/" element={<Home />} />
+        <Route path='/shop/:shopId' element={<Shop />} />
 
-      <Route path='/create-edit-shop' element={<ProtectedRoute><CreateEditShop /></ProtectedRoute>} />
-      <Route path='/add-item' element={<ProtectedRoute><AddItem /></ProtectedRoute>} />
-      <Route path='/edit-item/:itemId' element={<ProtectedRoute><EditItem /></ProtectedRoute>} />
-      <Route path='/cart' element={<ProtectedRoute><CartPage /></ProtectedRoute>} />
-      <Route path='/checkout' element={<ProtectedRoute><CheckOut /></ProtectedRoute>} />
-      <Route path='/order-placed' element={<ProtectedRoute><OrderPlaced /></ProtectedRoute>} />
-      <Route path='/my-orders' element={<ProtectedRoute><MyOrders /></ProtectedRoute>} />
-      <Route path='/track-order/:orderId' element={<ProtectedRoute><TrackOrderPage /></ProtectedRoute>} />
-    </Routes>
+        <Route path='/create-edit-shop' element={<ProtectedRoute><CreateEditShop /></ProtectedRoute>} />
+        <Route path='/add-item' element={<ProtectedRoute><AddItem /></ProtectedRoute>} />
+        <Route path='/edit-item/:itemId' element={<ProtectedRoute><EditItem /></ProtectedRoute>} />
+        <Route path='/cart' element={<ProtectedRoute><CartPage /></ProtectedRoute>} />
+        <Route path='/checkout' element={<ProtectedRoute><CheckOut /></ProtectedRoute>} />
+        <Route path='/order-placed' element={<ProtectedRoute><OrderPlaced /></ProtectedRoute>} />
+        <Route path='/my-orders' element={<ProtectedRoute><MyOrders /></ProtectedRoute>} />
+        <Route path='/track-order/:orderId' element={<ProtectedRoute><TrackOrderPage /></ProtectedRoute>} />
+      </Routes>
+    </SocketContext.Provider>
   )
 }
 

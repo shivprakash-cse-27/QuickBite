@@ -31,8 +31,21 @@ const shopSchema = new mongoose.Schema({
     items:[{
         type:mongoose.Schema.Types.ObjectId,
         ref:"Item",
-    }]
+    }],
+    location: {
+        type: {
+            type: String,
+            enum: ["Point"],
+            default: "Point"
+        },
+        coordinates: {
+            type: [Number],
+            default: [0, 0]
+        }
+    }
 },{timestamps: true})
+
+shopSchema.index({ location: "2dsphere" });
 
 const Shop = mongoose.models.Shop || mongoose.model("Shop", shopSchema);
 export default Shop;

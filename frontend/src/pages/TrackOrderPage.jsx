@@ -4,15 +4,17 @@ import { useNavigate, useParams } from "react-router-dom";
 import { serverUrl } from "../App";
 import { IoIosArrowRoundBack } from "react-icons/io";
 import DeliveryBoyTracking from "../components/DeliveryBoyTracking";
-import { useSelector } from "react-redux";
+import { useSocket } from "../context/SocketContext";
 
 
 const TrackOrderPage = () => {
   const { orderId } = useParams();
   const navigate = useNavigate();
   const [currentOrder, setCurrentOrder] = useState();
-  const {socket}=useSelector(state=>state.user)
+  const socket = useSocket();
   const [liveLocation, setLiveLocation] = useState({});
+  const [routes, setRoutes] = useState({});
+
   const handleGetOrder = async () => {
     try {
       const result = await axios.get(
@@ -25,20 +27,54 @@ const TrackOrderPage = () => {
     }
   };
 
-// Listen for live delivery location updates
-  useEffect(()=>{
-    socket.on('updateDeliveryLocation',({deliveryBoyId,latitude,longitude})=>{
-      setLiveLocation(prev=>({
-        ...prev,
-        [deliveryBoyId]:{lat:latitude,lon:longitude}
-      }))
-    })
-  },[socket])
+  const fetchRouteForShop = async (shopId) => {
+    try {
+      const result = await axios.get(
+        `${serverUrl}/api/order/route/${orderId}/${shopId}`,
+        { withCredentials: true }
+      );
+      if (result.data?.success) {
+        setRoutes((prev) => ({
+          ...prev,
+          [shopId]: result.data,
+        }));
+      }
+    } catch (error) {
+      console.log("Fetch delivery route error:", error.response?.data?.message || error.message);
+    }
+  };
 
+  // Listen for live delivery location updates via Socket.IO
+  useEffect(() => {
+    if (!socket) return;
+    const handleLocationUpdate = ({ deliveryBoyId, latitude, longitude }) => {
+      setLiveLocation((prev) => ({
+        ...prev,
+        [deliveryBoyId]: { lat: latitude, lon: longitude },
+      }));
+    };
+
+    socket.on("updateDeliveryLocation", handleLocationUpdate);
+
+    return () => {
+      socket.off("updateDeliveryLocation", handleLocationUpdate);
+    };
+  }, [socket]);
 
   useEffect(() => {
     handleGetOrder();
   }, [orderId]);
+
+  useEffect(() => {
+    if (currentOrder?.shopOrders) {
+      currentOrder.shopOrders.forEach((so) => {
+        const shopId = so.shop?._id || so.shop;
+        if (shopId && !routes[shopId]) {
+          fetchRouteForShop(shopId);
+        }
+      });
+    }
+  }, [currentOrder]);
 
   return (
     <div className="max-w-4xl mx-auto p-4 flex flex-col gap-6">
@@ -69,10 +105,27 @@ const TrackOrderPage = () => {
               <span className="font-semibold">Subtotal:</span>{" "}
               {shopOrder.subtotal}
             </p>
-            <p className="mt-6">
+            <p className="mt-2">
               <span className="font-semibold">Delivery address:</span>{" "}
               {currentOrder.deliveryAddress?.text}
             </p>
+
+            {/* Dijkstra Route Info */}
+            {routes[shopOrder.shop?._id] && (
+              <div className="mt-3 p-3 bg-orange-50 rounded-xl border border-orange-100 text-xs text-gray-700 space-y-1">
+                <div className="flex justify-between items-center">
+                  <span className="font-bold text-[#ff4d2d] flex items-center gap-1">
+                    🛣️ Dijkstra Shortest Route:
+                  </span>
+                  <span className="font-semibold text-gray-800 bg-white px-2 py-0.5 rounded shadow-sm border border-orange-200">
+                    {routes[shopOrder.shop?._id].distance} {routes[shopOrder.shop?._id].unit}
+                  </span>
+                </div>
+                <p className="text-gray-600 font-medium">
+                  Path: {routes[shopOrder.shop?._id].path?.join(" ➔ ")}
+                </p>
+              </div>
+            )}
           </div>
 
           {shopOrder.status !== "delivered" ? (
@@ -102,17 +155,26 @@ const TrackOrderPage = () => {
           )}
 
           {(shopOrder.assignedDeliveryBoy && shopOrder.status!=="delivered") && (
-            <div className="h-[400px] w-full rounded-2xl overflow-hidden shadow-md ">
+            <div className="h-[400px] w-full rounded-2xl overflow-hidden shadow-md">
               <DeliveryBoyTracking
                 data={{
-                  deliveryBoyLocation:liveLocation[shopOrder.assignedDeliveryBoy._id] || {
-                    lat: shopOrder.assignedDeliveryBoy.location.coordinates[1],
-                    lon: shopOrder.assignedDeliveryBoy.location.coordinates[0],
+                  deliveryBoyLocation: liveLocation[shopOrder.assignedDeliveryBoy._id] || {
+                    lat: shopOrder.assignedDeliveryBoy.location?.coordinates?.[1] || 0,
+                    lon: shopOrder.assignedDeliveryBoy.location?.coordinates?.[0] || 0,
                   },
                   customerLocation: {
-                    lat: currentOrder.deliveryAddress.latitude,
-                    lon: currentOrder.deliveryAddress.longitude,
+                    lat: currentOrder.deliveryAddress?.latitude,
+                    lon: currentOrder.deliveryAddress?.longitude,
                   },
+                  shopLocation: {
+                    lat: shopOrder.shop?.location?.coordinates?.[1],
+                    lon: shopOrder.shop?.location?.coordinates?.[0],
+                  },
+                  shopName: shopOrder.shop?.name,
+                  routeCoordinates: routes[shopOrder.shop?._id]?.coordinates || [],
+                  routeDistance: routes[shopOrder.shop?._id]?.distance,
+                  routeUnit: routes[shopOrder.shop?._id]?.unit,
+                  path: routes[shopOrder.shop?._id]?.path,
                 }}
               />
             </div>
