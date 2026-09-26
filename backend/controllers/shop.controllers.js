@@ -13,17 +13,29 @@ export const createEditShop = async (req,res) => {
         }
 
         let locationData;
-        if (
-            latitude !== undefined &&
-            longitude !== undefined &&
-            latitude !== "" &&
-            longitude !== "" &&
-            !isNaN(Number(latitude)) &&
-            !isNaN(Number(longitude))
-        ) {
+        const hasLat = latitude !== undefined && latitude !== null && String(latitude).trim() !== "";
+        const hasLon = longitude !== undefined && longitude !== null && String(longitude).trim() !== "";
+
+        if (hasLat || hasLon) {
+            const parsedLat = Number(latitude);
+            const parsedLon = Number(longitude);
+
+            if (
+                isNaN(parsedLat) ||
+                isNaN(parsedLon) ||
+                parsedLat < -90 ||
+                parsedLat > 90 ||
+                parsedLon < -180 ||
+                parsedLon > 180
+            ) {
+                return res.status(400).json({
+                    message: "Invalid latitude or longitude coordinates. Latitude must be between -90 and 90, and longitude between -180 and 180."
+                });
+            }
+
             locationData = {
                 type: "Point",
-                coordinates: [Number(longitude), Number(latitude)]
+                coordinates: [parsedLon, parsedLat]
             };
         }
 

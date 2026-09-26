@@ -38,31 +38,93 @@ export const DEFAULT_ROAD_NODES = {
 };
 
 /**
- * Builds an interconnected road network between Shop and Customer.
- * If shop and customer are given, it dynamically connects them through
- * intermediate road junctions to simulate realistic city delivery routing
- * with alternate routes.
+ * Validates and normalizes coordinate inputs into a standard object.
+ * Supports:
+ * - GeoJSON coordinate array: [longitude, latitude]
+ * - Object with coordinates array: { coordinates: [lon, lat] }
+ * - Object with latitude & longitude or lat & lon: { latitude, longitude } / { lat, lon }
+ *
+ * @param {Array|Object} coords - Coordinate representation
+ * @param {string} label - Context label for error messages
+ * @returns {Object} { latitude, longitude, geoJson: [lon, lat] }
  */
-export function buildRoadNetwork(shopCoords, customerCoords) {
-    const sLat = Number(shopCoords.latitude);
-    const sLon = Number(shopCoords.longitude);
-    const cLat = Number(customerCoords.latitude);
-    const cLon = Number(customerCoords.longitude);
-
-    if (isNaN(sLat) || isNaN(sLon) || isNaN(cLat) || isNaN(cLon)) {
-        throw new Error("Invalid latitude or longitude supplied for route calculation");
+export function normalizeCoordinates(coords, label = "Coordinates") {
+    if (!coords) {
+        throw new Error(`${label} are missing`);
     }
 
-    // Direct delta between Shop and Customer
-    const dLat = cLat - sLat;
-    const dLon = cLon - sLon;
+    let lat, lon;
 
-    // Intermediate road junctions between Shop and Customer:
-    // Path 1 (Northern Boulevard): Shop -> Junction_A -> Junction_C -> Customer
-    // Path 2 (Southern Express):   Shop -> Junction_B -> Junction_D -> Customer
+    // Format 1: GeoJSON array [longitude, latitude]
+    if (Array.isArray(coords)) {
+        if (coords.length < 2) {
+            throw new Error(`Invalid ${label}: array must contain [longitude, latitude]`);
+        }
+        lon = Number(coords[0]);
+        lat = Number(coords[1]);
+    }
+    // Format 2: Object containing GeoJSON location { coordinates: [lon, lat] }
+    else if (coords.coordinates && Array.isArray(coords.coordinates)) {
+        if (coords.coordinates.length < 2) {
+            throw new Error(`Invalid ${label}: coordinates array must contain [longitude, latitude]`);
+        }
+        lon = Number(coords.coordinates[0]);
+        lat = Number(coords.coordinates[1]);
+    }
+    // Format 3: Object with latitude / longitude or lat / lon
+    else if (typeof coords === "object") {
+        lat = Number(coords.latitude ?? coords.lat);
+        lon = Number(coords.longitude ?? coords.lon);
+    } else {
+        throw new Error(`Invalid ${label} format: must be GeoJSON array [lon, lat] or object`);
+    }
+
+    if (isNaN(lat) || isNaN(lon)) {
+        throw new Error(`Invalid ${label}: numeric latitude and longitude required`);
+    }
+
+    if (lat < -90 || lat > 90) {
+        throw new Error(`Invalid ${label}: latitude must be between -90 and 90 (received ${lat})`);
+    }
+
+    if (lon < -180 || lon > 180) {
+        throw new Error(`Invalid ${label}: longitude must be between -180 and 180 (received ${lon})`);
+    }
+
+    // Default [0, 0] represents unconfigured location
+    if (lat === 0 && lon === 0) {
+        throw new Error(`${label} are not configured ([0, 0] received)`);
+    }
+
+    return {
+        latitude: lat,
+        longitude: lon,
+        geoJson: [lon, lat],
+    };
+}
+
+/**
+ * Builds an interconnected road network graph between Start and End points.
+ * Simulates city arterial roads with intermediate junctions and cross-connections.
+ */
+export function buildRoadNetwork(startCoords, endCoords, startLabel = "Start", endLabel = "End") {
+    const s = normalizeCoordinates(startCoords, startLabel);
+    const e = normalizeCoordinates(endCoords, endLabel);
+
+    const sLat = s.latitude;
+    const sLon = s.longitude;
+    const eLat = e.latitude;
+    const eLon = e.longitude;
+
+    const dLat = eLat - sLat;
+    const dLon = eLon - sLon;
+
+    // Road network junctions between Start and End
+    // Path 1 (Northern Boulevard): Start -> Junction_A -> Junction_C -> End
+    // Path 2 (Southern Express):   Start -> Junction_B -> Junction_D -> End
     // Cross-connecting roads:      Junction_A <-> Junction_D, Junction_B <-> Junction_C
     const nodeCoords = {
-        Shop: { latitude: sLat, longitude: sLon, name: "Shop" },
+        [startLabel]: { latitude: sLat, longitude: sLon, name: startLabel },
         Junction_A: {
             latitude: Number((sLat + dLat * 0.35 + dLon * 0.15).toFixed(6)),
             longitude: Number((sLon + dLon * 0.30 - dLat * 0.15).toFixed(6)),
@@ -83,10 +145,10 @@ export function buildRoadNetwork(shopCoords, customerCoords) {
             longitude: Number((sLon + dLon * 0.70 + dLat * 0.15).toFixed(6)),
             name: "Junction D (Park Avenue)",
         },
-        Customer: { latitude: cLat, longitude: cLon, name: "Customer" },
+        [endLabel]: { latitude: eLat, longitude: eLon, name: endLabel },
     };
 
-    // Helper to calculate edge weight using Haversine distance
+    // Calculate edge weight using Haversine distance
     const dist = (node1, node2) => {
         const d = calculateHaversineDistance(
             nodeCoords[node1].latitude,
@@ -94,77 +156,71 @@ export function buildRoadNetwork(shopCoords, customerCoords) {
             nodeCoords[node2].latitude,
             nodeCoords[node2].longitude
         );
-        // Minimum non-zero weight for adjacent nodes
         return d > 0 ? d : 0.05;
     };
 
     // Construct Adjacency Graph with weighted bidirectional edges
     const graph = {
-        Shop: {
-            Junction_A: dist("Shop", "Junction_A"),
-            Junction_B: dist("Shop", "Junction_B"),
+        [startLabel]: {
+            Junction_A: dist(startLabel, "Junction_A"),
+            Junction_B: dist(startLabel, "Junction_B"),
         },
         Junction_A: {
-            Shop: dist("Shop", "Junction_A"),
+            [startLabel]: dist(startLabel, "Junction_A"),
             Junction_C: dist("Junction_A", "Junction_C"),
             Junction_D: dist("Junction_A", "Junction_D"),
         },
         Junction_B: {
-            Shop: dist("Shop", "Junction_B"),
+            [startLabel]: dist(startLabel, "Junction_B"),
             Junction_D: dist("Junction_B", "Junction_D"),
             Junction_C: dist("Junction_B", "Junction_C"),
         },
         Junction_C: {
             Junction_A: dist("Junction_A", "Junction_C"),
             Junction_B: dist("Junction_B", "Junction_C"),
-            Customer: dist("Junction_C", "Customer"),
+            [endLabel]: dist("Junction_C", endLabel),
         },
         Junction_D: {
             Junction_B: dist("Junction_B", "Junction_D"),
             Junction_A: dist("Junction_A", "Junction_D"),
-            Customer: dist("Junction_D", "Customer"),
+            [endLabel]: dist("Junction_D", endLabel),
         },
-        Customer: {
-            Junction_C: dist("Junction_C", "Customer"),
-            Junction_D: dist("Junction_D", "Customer"),
+        [endLabel]: {
+            Junction_C: dist("Junction_C", endLabel),
+            Junction_D: dist("Junction_D", endLabel),
         },
     };
 
-    return { graph, nodeCoords };
+    return { graph, nodeCoords, startNode: startLabel, endNode: endLabel };
 }
 
 /**
- * Calculates the shortest delivery route using Dijkstra algorithm.
+ * Calculates route for STAGE 1: Delivery Boy LIVE LOCATION -> Shop
+ * Used when order.status === "preparing"
  *
- * @param {Object} shopCoords - { latitude, longitude }
- * @param {Object} customerCoords - { latitude, longitude }
- * @returns {Object} Route result with distance, path, and coordinate sequence for Leaflet
+ * @param {Array|Object} deliveryBoyCoords - GeoJSON [lon, lat] or coordinate object
+ * @param {Array|Object} shopCoords - GeoJSON [lon, lat] or coordinate object
+ * @returns {Object} Route result for Leaflet polyline and order tracking
  */
-export function calculateDeliveryRoute(shopCoords, customerCoords) {
-    if (!shopCoords || shopCoords.latitude === undefined || shopCoords.longitude === undefined) {
-        throw new Error("Shop coordinates are missing or invalid");
-    }
-    if (!customerCoords || customerCoords.latitude === undefined || customerCoords.longitude === undefined) {
-        throw new Error("Customer delivery coordinates are missing or invalid");
-    }
+export function calculateDeliveryBoyToShopRoute(deliveryBoyCoords, shopCoords) {
+    const startNorm = normalizeCoordinates(deliveryBoyCoords, "Delivery Boy");
+    const endNorm = normalizeCoordinates(shopCoords, "Shop");
 
-    // Build road network graph
-    const { graph, nodeCoords } = buildRoadNetwork(shopCoords, customerCoords);
+    const { graph, nodeCoords, startNode, endNode } = buildRoadNetwork(
+        startNorm,
+        endNorm,
+        "DeliveryBoy",
+        "Shop"
+    );
 
-    // Run Dijkstra algorithm
-    const dijkstraResult = dijkstra(graph, "Shop", "Customer");
+    const dijkstraResult = dijkstra(graph, startNode, endNode);
 
     if (!dijkstraResult || dijkstraResult.distance === Infinity || !dijkstraResult.path || dijkstraResult.path.length === 0) {
-        throw new Error("No route found between Shop and Customer");
+        throw new Error("No route found between Delivery Boy and Shop");
     }
 
-    // Map path nodes to geographic details
     const pathDetails = dijkstraResult.path.map((nodeName) => {
-        const info = nodeCoords[nodeName] || {
-            name: nodeName,
-            latitude: 0,
-            longitude: 0,
-        };
+        const info = nodeCoords[nodeName] || { name: nodeName, latitude: 0, longitude: 0 };
         return {
             node: nodeName,
             name: info.name || nodeName,
@@ -173,22 +229,86 @@ export function calculateDeliveryRoute(shopCoords, customerCoords) {
         };
     });
 
-    // Leaflet Polyline expects array of [latitude, longitude] pairs
+    // Leaflet Polyline format: [[lat, lon], ...]
     const coordinates = pathDetails.map((item) => [item.latitude, item.longitude]);
 
     return {
         success: true,
+        routeType: "deliveryBoyToShop",
         distance: Number(dijkstraResult.distance.toFixed(2)),
         unit: "km",
         path: dijkstraResult.path,
         pathDetails,
         coordinates,
+        startLocation: { latitude: startNorm.latitude, longitude: startNorm.longitude },
+        destinationLocation: { latitude: endNorm.latitude, longitude: endNorm.longitude },
     };
+}
+
+/**
+ * Calculates route for STAGE 2: Shop -> Customer LIVE LOCATION
+ * Used when order.status === "out of delivery"
+ *
+ * @param {Array|Object} shopCoords - GeoJSON [lon, lat] or coordinate object
+ * @param {Array|Object} customerCoords - GeoJSON [lon, lat] or coordinate object
+ * @returns {Object} Route result for Leaflet polyline and order tracking
+ */
+export function calculateShopToCustomerRoute(shopCoords, customerCoords) {
+    const startNorm = normalizeCoordinates(shopCoords, "Shop");
+    const endNorm = normalizeCoordinates(customerCoords, "Customer");
+
+    const { graph, nodeCoords, startNode, endNode } = buildRoadNetwork(
+        startNorm,
+        endNorm,
+        "Shop",
+        "Customer"
+    );
+
+    const dijkstraResult = dijkstra(graph, startNode, endNode);
+
+    if (!dijkstraResult || dijkstraResult.distance === Infinity || !dijkstraResult.path || dijkstraResult.path.length === 0) {
+        throw new Error("No route found between Shop and Customer");
+    }
+
+    const pathDetails = dijkstraResult.path.map((nodeName) => {
+        const info = nodeCoords[nodeName] || { name: nodeName, latitude: 0, longitude: 0 };
+        return {
+            node: nodeName,
+            name: info.name || nodeName,
+            latitude: info.latitude,
+            longitude: info.longitude,
+        };
+    });
+
+    // Leaflet Polyline format: [[lat, lon], ...]
+    const coordinates = pathDetails.map((item) => [item.latitude, item.longitude]);
+
+    return {
+        success: true,
+        routeType: "shopToCustomer",
+        distance: Number(dijkstraResult.distance.toFixed(2)),
+        unit: "km",
+        path: dijkstraResult.path,
+        pathDetails,
+        coordinates,
+        startLocation: { latitude: startNorm.latitude, longitude: startNorm.longitude },
+        destinationLocation: { latitude: endNorm.latitude, longitude: endNorm.longitude },
+    };
+}
+
+/**
+ * Backward compatibility alias for calculateShopToCustomerRoute
+ */
+export function calculateDeliveryRoute(shopCoords, customerCoords) {
+    return calculateShopToCustomerRoute(shopCoords, customerCoords);
 }
 
 export default {
     calculateHaversineDistance,
+    normalizeCoordinates,
     buildRoadNetwork,
+    calculateDeliveryBoyToShopRoute,
+    calculateShopToCustomerRoute,
     calculateDeliveryRoute,
     DEFAULT_ROAD_NODES,
 };

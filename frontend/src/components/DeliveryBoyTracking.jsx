@@ -61,7 +61,7 @@ const DeliveryBoyTracking = ({ data }) => {
       {data?.routeDistance && (
         <div className="absolute top-3 right-3 z-[1000] bg-white/95 backdrop-blur-sm px-3 py-1.5 rounded-lg shadow-md border border-orange-200 text-xs font-semibold text-gray-800 flex items-center gap-1.5">
           <span className="w-2.5 h-2.5 rounded-full bg-[#ff4d2d] inline-block animate-pulse"></span>
-          <span>Dijkstra Shortest Path:</span>
+          <span>Dijkstra Path ({data?.routeType === "deliveryBoyToShop" ? "To Shop" : "To Customer"}):</span>
           <span className="text-[#ff4d2d] font-bold">
             {data.routeDistance} {data.routeUnit || "km"}
           </span>
@@ -82,7 +82,7 @@ const DeliveryBoyTracking = ({ data }) => {
             <Popup>
               <strong>{data?.shopName || "Shop"}</strong>
               <br />
-              Starting Point
+              {data?.routeType === "deliveryBoyToShop" ? "Destination (Pickup Point)" : "Starting Point"}
             </Popup>
           </Marker>
         )}
@@ -96,13 +96,13 @@ const DeliveryBoyTracking = ({ data }) => {
             <Popup>
               <strong>Delivery Partner</strong>
               <br />
-              Live location
+              {data?.routeType === "deliveryBoyToShop" ? "Live Location (Heading to Shop)" : "Live location"}
             </Popup>
           </Marker>
         )}
 
-        {/* Customer Marker */}
-        {customerLat && customerLon && (
+        {/* Customer Marker - only shown when not strictly deliveryBoyToShop */}
+        {customerLat && customerLon && data?.routeType !== "deliveryBoyToShop" && (
           <Marker position={[customerLat, customerLon]} icon={customerIcon}>
             <Popup>
               <strong>Delivery Destination</strong>

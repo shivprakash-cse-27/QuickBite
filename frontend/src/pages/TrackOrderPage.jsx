@@ -27,10 +27,20 @@ const TrackOrderPage = () => {
     }
   };
 
-  const fetchRouteForShop = async (shopId) => {
+  const fetchRouteForShop = async (shopId, boyCoords) => {
     try {
+      const params = new URLSearchParams();
+      if (boyCoords?.lat && boyCoords?.lon) {
+        params.append("deliveryBoyLat", boyCoords.lat);
+        params.append("deliveryBoyLon", boyCoords.lon);
+      }
+      if (currentOrder?.deliveryAddress?.latitude && currentOrder?.deliveryAddress?.longitude) {
+        params.append("customerLat", currentOrder.deliveryAddress.latitude);
+        params.append("customerLon", currentOrder.deliveryAddress.longitude);
+      }
+      const queryString = params.toString() ? `?${params.toString()}` : "";
       const result = await axios.get(
-        `${serverUrl}/api/order/route/${orderId}/${shopId}`,
+        `${serverUrl}/api/order/route/${orderId}/${shopId}${queryString}`,
         { withCredentials: true }
       );
       if (result.data?.success) {
@@ -44,7 +54,7 @@ const TrackOrderPage = () => {
     }
   };
 
-  // Listen for live delivery location updates via Socket.IO
+  // Listen for live delivery location and order status updates via Socket.IO
   useEffect(() => {
     if (!socket) return;
     const handleLocationUpdate = ({ deliveryBoyId, latitude, longitude }) => {
@@ -52,14 +62,42 @@ const TrackOrderPage = () => {
         ...prev,
         [deliveryBoyId]: { lat: latitude, lon: longitude },
       }));
+
+      // Recalculate route when delivery boy moves during "preparing"
+      if (currentOrder?.shopOrders) {
+        currentOrder.shopOrders.forEach((so) => {
+          const assignedId = so.assignedDeliveryBoy?._id || so.assignedDeliveryBoy;
+          const shopId = so.shop?._id || so.shop;
+          if (so.status === "preparing" && String(assignedId) === String(deliveryBoyId) && shopId) {
+            fetchRouteForShop(shopId, { lat: latitude, lon: longitude });
+          }
+        });
+      }
+    };
+
+    const handleStatusUpdate = ({ orderId: updatedOrderId, shopId: updatedShopId }) => {
+      if (String(updatedOrderId) === String(orderId)) {
+        if (updatedShopId) {
+          setRoutes((prev) => {
+            const next = { ...prev };
+            delete next[updatedShopId];
+            return next;
+          });
+        } else {
+          setRoutes({});
+        }
+        handleGetOrder();
+      }
     };
 
     socket.on("updateDeliveryLocation", handleLocationUpdate);
+    socket.on("update-status", handleStatusUpdate);
 
     return () => {
       socket.off("updateDeliveryLocation", handleLocationUpdate);
+      socket.off("update-status", handleStatusUpdate);
     };
-  }, [socket]);
+  }, [socket, currentOrder, orderId]);
 
   useEffect(() => {
     handleGetOrder();
@@ -69,8 +107,10 @@ const TrackOrderPage = () => {
     if (currentOrder?.shopOrders) {
       currentOrder.shopOrders.forEach((so) => {
         const shopId = so.shop?._id || so.shop;
-        if (shopId && !routes[shopId]) {
-          fetchRouteForShop(shopId);
+        if (shopId && (!routes[shopId] || routes[shopId].status !== so.status)) {
+          const assignedId = so.assignedDeliveryBoy?._id || so.assignedDeliveryBoy;
+          const boyLocation = assignedId ? liveLocation[assignedId] : null;
+          fetchRouteForShop(shopId, boyLocation);
         }
       });
     }
@@ -111,11 +151,11 @@ const TrackOrderPage = () => {
             </p>
 
             {/* Dijkstra Route Info */}
-            {routes[shopOrder.shop?._id] && (
+            {routes[shopOrder.shop?._id] && routes[shopOrder.shop?._id].distance && (
               <div className="mt-3 p-3 bg-orange-50 rounded-xl border border-orange-100 text-xs text-gray-700 space-y-1">
                 <div className="flex justify-between items-center">
                   <span className="font-bold text-[#ff4d2d] flex items-center gap-1">
-                    🛣️ Dijkstra Shortest Route:
+                    🛣️ Dijkstra Shortest Route ({routes[shopOrder.shop?._id].routeType === "deliveryBoyToShop" ? "Delivery Boy ➔ Shop" : "Shop ➔ Customer"}):
                   </span>
                   <span className="font-semibold text-gray-800 bg-white px-2 py-0.5 rounded shadow-sm border border-orange-200">
                     {routes[shopOrder.shop?._id].distance} {routes[shopOrder.shop?._id].unit}
@@ -145,8 +185,10 @@ const TrackOrderPage = () => {
                   </div>
                 </>
               ) : (
-                <p className="font-semibold">
-                  Delivery Boy is not assigned yet.
+                <p className="font-semibold text-orange-600">
+                  {shopOrder.status === "preparing"
+                    ? "Waiting for delivery boy to accept"
+                    : "Delivery Boy is not assigned yet."}
                 </p>
               )}
             </>
@@ -171,6 +213,7 @@ const TrackOrderPage = () => {
                     lon: shopOrder.shop?.location?.coordinates?.[0],
                   },
                   shopName: shopOrder.shop?.name,
+                  routeType: routes[shopOrder.shop?._id]?.routeType,
                   routeCoordinates: routes[shopOrder.shop?._id]?.coordinates || [],
                   routeDistance: routes[shopOrder.shop?._id]?.distance,
                   routeUnit: routes[shopOrder.shop?._id]?.unit,

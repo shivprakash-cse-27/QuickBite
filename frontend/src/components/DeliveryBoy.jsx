@@ -22,10 +22,21 @@ const DeliveryBoy = () => {
   const [message, setMessage] = useState("");
   const [currentRoute, setCurrentRoute] = useState(null);
 
-  const fetchDeliveryRoute = async (orderId, shopId) => {
+  const fetchDeliveryRoute = async (orderId, shopId, boyLoc) => {
     try {
+      const loc = boyLoc || deliveryBoyLocation;
+      const params = new URLSearchParams();
+      if (loc?.lat && loc?.lon) {
+        params.append("deliveryBoyLat", loc.lat);
+        params.append("deliveryBoyLon", loc.lon);
+      }
+      if (currentOrder?.deliveryAddress?.latitude && currentOrder?.deliveryAddress?.longitude) {
+        params.append("customerLat", currentOrder.deliveryAddress.latitude);
+        params.append("customerLon", currentOrder.deliveryAddress.longitude);
+      }
+      const queryString = params.toString() ? `?${params.toString()}` : "";
       const result = await axios.get(
-        `${serverUrl}/api/order/route/${orderId}/${shopId}`,
+        `${serverUrl}/api/order/route/${orderId}/${shopId}${queryString}`,
         { withCredentials: true }
       );
       if (result.data?.success) {
@@ -50,6 +61,9 @@ const DeliveryBoy = () => {
         const latitude = position.coords.latitude;
         const longitude = position.coords.longitude;
         setDeliveryBoyLocation({ lat: latitude, lon: longitude });
+        if (currentOrder?._id && currentOrder?.shopOrder?.shop?._id && currentOrder?.shopOrder?.status === "preparing") {
+          fetchDeliveryRoute(currentOrder._id, currentOrder.shopOrder.shop._id, { lat: latitude, lon: longitude });
+        }
         //Send live location to server
         socket.emit("updateLocation", {
           latitude,
@@ -307,6 +321,7 @@ const DeliveryBoy = () => {
                   lon: currentOrder.shopOrder.shop?.location?.coordinates?.[0],
                 },
                 shopName: currentOrder.shopOrder.shop?.name,
+                routeType: currentRoute?.routeType,
                 routeCoordinates: currentRoute?.coordinates || [],
                 routeDistance: currentRoute?.distance,
                 routeUnit: currentRoute?.unit,

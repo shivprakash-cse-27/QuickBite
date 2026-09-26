@@ -6,7 +6,11 @@ import User from "../models/user.models.js";
 import { sendDeliveryOtpMail } from "../utils/mail.js";
 import Razorpay from "razorpay";
 import dotenv from "dotenv";
-import { calculateDeliveryRoute } from "../services/roadGraph.js";
+import {
+  calculateDeliveryBoyToShopRoute,
+  calculateShopToCustomerRoute,
+  calculateDeliveryRoute,
+} from "../services/roadGraph.js";
 dotenv.config();
 
 let instance = new Razorpay({
@@ -260,8 +264,8 @@ export const updateOrderStatus = async (req, res) => {
 
     let deliveryBoysPayload = [];
 
-    //find delivery boys
-    if (status == "out of delivery" && !shopOrder.assignment) {
+    //find delivery boys when order is preparing or out of delivery
+    if ((status === "preparing" || status === "out of delivery") && !shopOrder.assignment) {
       const { longitude, latitude } = order.deliveryAddress;
       const nearByDeliveryBoys = await User.find({
         role: "deliveryBoy",
@@ -451,6 +455,20 @@ export const acceptOrder = async (req, res) => {
     shopOrder.assignedDeliveryBoy = req.userId;
     await order.save();
 
+    const io = req.app.get("io");
+    if (io) {
+      await order.populate("user", "socketId");
+      const userSocketId = order.user?.socketId;
+      if (userSocketId) {
+        io.to(userSocketId).emit("update-status", {
+          orderId: order._id,
+          shopId: shopOrder.shop,
+          status: shopOrder.status,
+          userId: order.user._id,
+        });
+      }
+    }
+
     return res.status(200).json({ message: "order accepted" });
   } catch (error) {
     console.error("Accept Order Error:", error);
@@ -468,11 +486,14 @@ export const getCurrentOrder = async (req, res) => {
       assignedTo: req.userId,
       status: "assigned",
     })
-      .populate("shop", "name")
+      .populate("shop")
       .populate("assignedTo", "fullName email mobile location")
       .populate({
         path: "order",
-        populate: [{ path: "user", select: "fullName email location mobile" }],
+        populate: [
+          { path: "user", select: "fullName email location mobile" },
+          { path: "shopOrders.shop" },
+        ],
       });
 
     if (!assignment) {
@@ -613,6 +634,16 @@ export const verifyDeliveryOtp = async (req, res) => {
       assignedTo: shopOrder.assignedDeliveryBoy,
     });
 
+    const io = req.app.get("io");
+    if (io && order.user?.socketId) {
+      io.to(order.user.socketId).emit("update-status", {
+        orderId: order._id,
+        shopId: shopOrder.shop,
+        status: "delivered",
+        userId: order.user._id,
+      });
+    }
+
     return res.status(200).json({
       message: "Order delivered successfully",
     });
@@ -673,24 +704,20 @@ export const getOrderDeliveryRoute = async (req, res) => {
   try {
     const { orderId, shopId } = req.params;
     const targetShopId = shopId || req.query.shopId;
+    const {
+      deliveryBoyLat,
+      deliveryBoyLon,
+      customerLat: queryCustLat,
+      customerLon: queryCustLon,
+    } = req.query;
 
-    const order = await Order.findById(orderId).populate("shopOrders.shop");
+    const order = await Order.findById(orderId)
+      .populate("shopOrders.shop")
+      .populate("shopOrders.assignedDeliveryBoy")
+      .populate("user");
+
     if (!order) {
       return res.status(404).json({ message: "Order not found" });
-    }
-
-    const customerLat = order.deliveryAddress?.latitude;
-    const customerLon = order.deliveryAddress?.longitude;
-
-    if (
-      customerLat === undefined ||
-      customerLon === undefined ||
-      isNaN(Number(customerLat)) ||
-      isNaN(Number(customerLon))
-    ) {
-      return res.status(400).json({
-        message: "Customer delivery coordinates not found in order",
-      });
     }
 
     let selectedShopOrder = null;
@@ -713,7 +740,7 @@ export const getOrderDeliveryRoute = async (req, res) => {
     if (
       shopLat === undefined ||
       shopLon === undefined ||
-      (shopLat === 0 && shopLon === 0)
+      (Number(shopLat) === 0 && Number(shopLon) === 0)
     ) {
       return res.status(400).json({
         message:
@@ -721,23 +748,208 @@ export const getOrderDeliveryRoute = async (req, res) => {
       });
     }
 
-    const routeResult = calculateDeliveryRoute(
-      { latitude: Number(shopLat), longitude: Number(shopLon) },
-      { latitude: Number(customerLat), longitude: Number(customerLon) }
+    // If order is delivered, active route tracking stops
+    if (selectedShopOrder.status === "delivered") {
+      return res.status(200).json({
+        success: true,
+        orderId: order._id,
+        shopId: shop._id,
+        shopName: shop.name,
+        status: "delivered",
+        routeType: "delivered",
+        activeTracking: false,
+        message: "Order has already been delivered",
+        coordinates: [],
+        path: [],
+        distance: 0,
+      });
+    }
+
+    // If order is pending, shop has not accepted yet -> active tracking has not started
+    if (selectedShopOrder.status === "pending") {
+      return res.status(200).json({
+        success: true,
+        orderId: order._id,
+        shopId: shop._id,
+        shopName: shop.name,
+        status: "pending",
+        routeType: "pending",
+        activeTracking: false,
+        message: "Order is pending acceptance by shop",
+        coordinates: [],
+        path: [],
+        distance: null,
+      });
+    }
+
+    // STAGE 1: Status = "preparing" -> Delivery Boy LIVE LOCATION -> Shop
+    if (selectedShopOrder.status === "preparing") {
+      // If delivery boy has not accepted yet
+      if (!selectedShopOrder.assignedDeliveryBoy) {
+        return res.status(200).json({
+          success: true,
+          orderId: order._id,
+          shopId: shop._id,
+          shopName: shop.name,
+          status: "preparing",
+          routeType: "deliveryBoyToShop",
+          waitingForAcceptance: true,
+          message: "Waiting for delivery boy to accept",
+          shopLocation: { lat: Number(shopLat), lon: Number(shopLon) },
+          distance: null,
+          path: [],
+          coordinates: [],
+        });
+      }
+
+      // Delivery boy is assigned -> retrieve live coordinates
+      const assignedBoy = selectedShopOrder.assignedDeliveryBoy;
+      const boyLat =
+        deliveryBoyLat !== undefined && deliveryBoyLat !== ""
+          ? Number(deliveryBoyLat)
+          : assignedBoy.location?.coordinates?.[1];
+      const boyLon =
+        deliveryBoyLon !== undefined && deliveryBoyLon !== ""
+          ? Number(deliveryBoyLon)
+          : assignedBoy.location?.coordinates?.[0];
+
+      if (
+        boyLat === undefined ||
+        boyLon === undefined ||
+        isNaN(Number(boyLat)) ||
+        isNaN(Number(boyLon)) ||
+        (Number(boyLat) === 0 && Number(boyLon) === 0)
+      ) {
+        return res.status(400).json({
+          message: "Delivery boy live coordinates are currently unavailable",
+        });
+      }
+
+      const routeResult = calculateDeliveryBoyToShopRoute(
+        [Number(boyLon), Number(boyLat)], // GeoJSON [longitude, latitude]
+        [Number(shopLon), Number(shopLat)]  // GeoJSON [longitude, latitude]
+      );
+
+      return res.status(200).json({
+        success: true,
+        orderId: order._id,
+        shopId: shop._id,
+        shopName: shop.name,
+        status: "preparing",
+        routeType: "deliveryBoyToShop",
+        distance: routeResult.distance,
+        unit: routeResult.unit,
+        path: routeResult.path,
+        pathDetails: routeResult.pathDetails,
+        coordinates: routeResult.coordinates, // array of [lat, lon] for Leaflet
+        deliveryBoyLocation: { lat: Number(boyLat), lon: Number(boyLon) },
+        shopLocation: { lat: Number(shopLat), lon: Number(shopLon) },
+      });
+    }
+
+    // STAGE 2: Status = "out of delivery" (or default) -> Shop -> Customer LIVE LOCATION
+    let effectiveCustLat = null;
+    let effectiveCustLon = null;
+
+    // 1. Check query parameters (if client passes live customer GPS)
+    if (
+      queryCustLat !== undefined &&
+      queryCustLon !== undefined &&
+      queryCustLat !== "" &&
+      queryCustLon !== "" &&
+      !isNaN(Number(queryCustLat)) &&
+      !isNaN(Number(queryCustLon)) &&
+      Number(queryCustLat) >= -90 &&
+      Number(queryCustLat) <= 90 &&
+      Number(queryCustLon) >= -180 &&
+      Number(queryCustLon) <= 180 &&
+      !(Number(queryCustLat) === 0 && Number(queryCustLon) === 0)
+    ) {
+      effectiveCustLat = Number(queryCustLat);
+      effectiveCustLon = Number(queryCustLon);
+    }
+    // 2. Check customer user document live location
+    else if (
+      order.user?.location?.coordinates &&
+      Array.isArray(order.user.location.coordinates) &&
+      order.user.location.coordinates.length >= 2
+    ) {
+      const uLon = Number(order.user.location.coordinates[0]);
+      const uLat = Number(order.user.location.coordinates[1]);
+      if (
+        !isNaN(uLat) &&
+        !isNaN(uLon) &&
+        uLat >= -90 &&
+        uLat <= 90 &&
+        uLon >= -180 &&
+        uLon <= 180 &&
+        !(uLat === 0 && uLon === 0)
+      ) {
+        effectiveCustLat = uLat;
+        effectiveCustLon = uLon;
+      }
+    }
+
+    // 3. Fallback to static order deliveryAddress coordinates
+    if (effectiveCustLat === null || effectiveCustLon === null) {
+      const addrLat = Number(order.deliveryAddress?.latitude);
+      const addrLon = Number(order.deliveryAddress?.longitude);
+      if (
+        !isNaN(addrLat) &&
+        !isNaN(addrLon) &&
+        addrLat >= -90 &&
+        addrLat <= 90 &&
+        addrLon >= -180 &&
+        addrLon <= 180 &&
+        !(addrLat === 0 && addrLon === 0)
+      ) {
+        effectiveCustLat = addrLat;
+        effectiveCustLon = addrLon;
+      }
+    }
+
+    if (effectiveCustLat === null || effectiveCustLon === null) {
+      return res.status(400).json({
+        message: "Customer delivery coordinates not found or invalid in order",
+      });
+    }
+
+    const routeResult = calculateShopToCustomerRoute(
+      [Number(shopLon), Number(shopLat)], // GeoJSON [longitude, latitude]
+      [Number(effectiveCustLon), Number(effectiveCustLat)] // GeoJSON [longitude, latitude]
     );
+
+    // Delivery boy live coordinates (if assigned)
+    const assignedBoy = selectedShopOrder.assignedDeliveryBoy;
+    const currentBoyLat =
+      deliveryBoyLat !== undefined && deliveryBoyLat !== ""
+        ? Number(deliveryBoyLat)
+        : assignedBoy?.location?.coordinates?.[1];
+    const currentBoyLon =
+      deliveryBoyLon !== undefined && deliveryBoyLon !== ""
+        ? Number(deliveryBoyLon)
+        : assignedBoy?.location?.coordinates?.[0];
+
+    const deliveryBoyLocation =
+      currentBoyLat && currentBoyLon && !(Number(currentBoyLat) === 0 && Number(currentBoyLon) === 0)
+        ? { lat: Number(currentBoyLat), lon: Number(currentBoyLon) }
+        : null;
 
     return res.status(200).json({
       success: true,
       orderId: order._id,
       shopId: shop._id,
       shopName: shop.name,
+      status: selectedShopOrder.status,
+      routeType: "shopToCustomer",
       distance: routeResult.distance,
       unit: routeResult.unit,
       path: routeResult.path,
       pathDetails: routeResult.pathDetails,
-      coordinates: routeResult.coordinates,
-      customerLocation: { lat: Number(customerLat), lon: Number(customerLon) },
+      coordinates: routeResult.coordinates, // array of [lat, lon] for Leaflet
+      customerLocation: { lat: Number(effectiveCustLat), lon: Number(effectiveCustLon) },
       shopLocation: { lat: Number(shopLat), lon: Number(shopLon) },
+      deliveryBoyLocation,
     });
   } catch (error) {
     console.error("Get order delivery route error:", error);
